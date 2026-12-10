@@ -385,7 +385,8 @@ function findOrMakeList(name){
   const l={id:uid('l'),type:'list',name:n,emoji:'📌',order:lists().length,created:Date.now()};put(l);return l.id;
 }
 function addTask(p){
-  const t={id:uid('t'),type:'task',kind:p.kind==='note'?'note':'task',remind:p.remind!=null?p.remind:null,title:p.title,notes:p.notes||'',due:p.due||null,time:p.time||null,pri:p.pri||0,list:p.list||null,repeat:p.repeat||null,subs:[],done:false,doneAt:null,created:Date.now()};
+  const t={id:uid('t'),type:'task',kind:p.kind==='note'?'note':'task',remind:p.remind!=null?p.remind:null,title:p.title,notes:p.notes||'',due:p.due||null,time:p.time||null,pri:p.pri||0,list:p.list||null,repeat:p.repeat||null,subs:Array.isArray(p.subs)?p.subs.filter(x=>x&&String(x.t||'').trim()):[],done:false,doneAt:null,created:Date.now()};
+  if(p.fromEv)t.fromEv=p.fromEv;
   if(t.repeat==='month'&&t.due)t.repDay=parseYmd(t.due).getDate();
   put(t);return t;
 }
@@ -710,14 +711,15 @@ function settings(){
     '<div class="field"><label>外观 <i class="info" data-tip="跟总入口、钱簿、事后诸葛亮共用这个设定。">i</i></label><div class="seg" id="th"><button data-v="" class="'+(!v?'on':'')+'">跟手机</button><button data-v="light" class="'+(v==='light'?'on':'')+'">浅色</button><button data-v="dark" class="'+(v==='dark'?'on':'')+'">深色</button></div></div>'+
     '<div class="field"><label>通知 <i class="info" data-tip="到点会跳通知（会响会震，按掉才消失），上面有「搞定」和「10 分钟后」按钮。<br>每天早上汇总今天要做的，晚上还没做完会来催你。">i</i></label><div id="nBox"></div></div>'+
     '<div class="field"><label>📆 Google 日历 <i class="info" data-tip="贴 Google 日历的「iCal 格式的私人网址」，日历的行程就会出现在今天 / 即将里，也会推送提醒。<br>只读，不会改你的日历。网址等于钥匙，不要给别人。">i</i></label><div id="cBox"></div></div>'+
+    '<div class="field"><label>📅 写进 Google 日历 <i class="info" data-tip="把别拖了的待办和记事写进你 Google 日历里一个叫「别拖了」的日历，这样手机自带的日历月视图 widget 就看得到。<br>只写别拖了自己的东西，你原本的日历不会碰、也不会重复。">i</i></label><div id="gBox"></div></div>'+
     '<div class="field"><label>同步</label><div>'+syncText()+'</div>'+(err?'<div class="err-box">Supabase 回的原话：'+esc(err)+'</div>':'')+
       '<div class="hint" style="margin-top:6px">'+(SY.email?'登入：'+esc(SY.email):'还没登入')+' · 待上传 '+Object.keys(S.dirty).length+' 件</div>'+
       '<div class="row" style="margin-top:10px"><button class="btn ghost" id="sNow">现在同步</button>'+(SY.email?'<button class="btn ghost" id="sOut">登出</button>':'<button class="btn ghost" id="sIn">登入</button>')+'</div></div>'+
     '<div class="field"><label>备份</label><div class="row"><button class="btn ghost" id="bExp">下载备份</button><label class="btn ghost" style="display:inline-block">导入备份<input type="file" id="bImp" accept=".json,application/json" hidden></label></div></div>'+
     '<button class="hint" id="sGuide" style="color:var(--acc);font-weight:600;margin-bottom:8px">🛠 Supabase 设定指南（推送 / 日历 / 看图都靠它）</button>'+
-    '<div class="hint">别拖了 v5 · 资料存在书斋的 Supabase（表 todo_docs）</div>',s=>{
+    '<div class="hint">别拖了 v6 · 资料存在书斋的 Supabase（表 todo_docs）</div>',s=>{
     s.querySelector('#th').onclick=e=>{const b=e.target.closest('button');if(!b)return;try{b.dataset.v?localStorage.setItem('mm-theme',b.dataset.v):localStorage.removeItem('mm-theme')}catch(x){}applyTheme();s.querySelectorAll('#th button').forEach(x=>x.classList.toggle('on',x===b))};
-    renderPush(s.querySelector('#nBox'));renderCal(s.querySelector('#cBox'));
+    renderPush(s.querySelector('#nBox'));renderCal(s.querySelector('#cBox'));renderG(s.querySelector('#gBox'));
     s.querySelector('#sGuide').onclick=()=>{closeSheet();pushGuide()};
     s.querySelector('#sNow').onclick=()=>{closeSheet();fullSync()};
     const o=s.querySelector('#sOut');if(o)o.onclick=async()=>{if(!confirm('登出？书斋也会一起登出（共用同一个登入）。这台设备上还没上传的改动会不见。'))return;try{await SB.auth.signOut()}catch(e){}LS.del(KEY);location.reload()};
@@ -771,7 +773,7 @@ async function push(){
   try{
     if(!navigator.onLine)throw Object.assign(new Error('offline'),{off:1});
     setSync('busy');
-    const ids=Object.keys(S.dirty);
+    const ids=Object.keys(S.dirty),hadDels=S.dels.length>0;
     for(let i=0;i<ids.length;i+=100){
       const chunk=ids.slice(i,i+100).filter(id=>S.items[id]);
       if(!chunk.length)continue;
@@ -788,7 +790,7 @@ async function push(){
       if(error)throw error;
       S.dels=S.dels.filter(x=>!batch.includes(x));
     }
-    saveNow();setSync('ok','');
+    saveNow();setSync('ok','');if(ids.length||hadDels)gKick();
   }catch(e){
     if(e.off||!navigator.onLine)setSync('offline');else setSync('err',errMsg(e));
   }finally{
@@ -943,7 +945,7 @@ function pushGuide(){
     '<div class="card" style="box-shadow:none;background:var(--card2)"><b>2. 开 Edge Function</b><div class="hint" style="margin:6px 0">左边 Edge Functions → Deploy a new function → Via Editor。名字一定要填 <b>todo-push</b>，把原本的代码全删掉，贴上这个，按 Deploy。</div><button class="btn" data-copy="push/todo-push.ts">复制代码</button></div>'+
     '<div class="card" style="box-shadow:none;background:var(--card2)"><b>3. 关掉 Verify JWT</b><div class="hint" style="margin-top:6px">进 todo-push → Details（或 Settings）→ 把 <b>Verify JWT with legacy secret</b> 关掉 → Save。<br>不关的话，通知上的按钮和每分钟的检查都会被挡掉。</div></div>'+
     '<div class="card" style="box-shadow:none;background:var(--card2)"><b>4.（可选）看图用 Claude</b><div class="hint" style="margin-top:6px">去 console.anthropic.com 开一个 API key（要先储值，一张图大约几分钱）。回到 Supabase → Edge Functions → <b>Secrets</b> → Add：名字 <b>ANTHROPIC_API_KEY</b>，值贴 key → Save。<br>不做这步也能用，只是「📷 看图」会改用手机自己认字，比较不准。</div></div>'+
-    '<div class="hint">做完回到「设置」按 🔔 开启通知；日历在设置里贴网址。</div><div id="gMsg" class="hint"></div>',s=>{
+    '<div class="hint">做完回到「设置」按 🔔 开启通知；日历在设置里贴网址；要写进 Google 日历（给桌面 widget 用）在设置「📅 写进 Google 日历」。</div><div id="gMsg" class="hint"></div>',s=>{
     s.querySelectorAll('[data-copy]').forEach(b=>{
       const f=b.dataset.copy;fetch(f+'?v='+Date.now()).then(r=>r.ok?r.text():Promise.reject(r.status)).then(t=>files[f]=t).catch(()=>{});
       b.onclick=async()=>{const t=files[f];const m=s.querySelector('#gMsg');if(!t){m.textContent='还在下载 '+f+'，等一秒再按（或去 GitHub repo 里打开这个文件复制）';return}
@@ -1032,7 +1034,7 @@ function evSheet(id){
     '<div class="hint" style="margin-top:6px">来自「'+esc(e.cal||'日历')+'」</div></div>'+
     (e.desc?'<div class="field"><label>说明</label><div style="white-space:pre-wrap;font-size:15px">'+esc(e.desc)+'</div></div>':'')+
     '<button class="btn wide" id="evTask">✅ 变成待办（可以加步骤、提醒）</button>',s=>{
-    s.querySelector('#evTask').onclick=()=>{closeSheet();openTask(null,{title:e.t,due:day,time:e.ad?null:hmOf(e.s),notes:[e.loc?'📍 '+e.loc:'',e.desc||''].filter(Boolean).join('\n')})};
+    s.querySelector('#evTask').onclick=()=>{closeSheet();openTask(null,{fromEv:e.id,title:e.t,due:day,time:e.ad?null:hmOf(e.s),notes:[e.loc?'📍 '+e.loc:'',e.desc||''].filter(Boolean).join('\n')})};
   });
 }
 async function fnCall(action,body,ms,retried){
@@ -1160,6 +1162,57 @@ function reviewItems(items,o){
       const pick=its.filter(x=>x.on&&String(x.title).trim());if(!pick.length){toast('一个都没勾');return}
       pick.forEach(x=>{const k=x.kind==='note'?'note':'task';const rep=k==='note'&&/生日|birthday|纪念日|周年|anniversary/i.test(x.title)?'year':null;addTask({title:String(x.title).trim(),kind:k,repeat:rep,due:x.due||null,time:x.time||null,notes:x.notes||'',pri:x.pri||0,list:x.listId||null})});
       closeSheet();render();toast('加了 '+pick.length+' 件');
+    };
+  });
+}
+
+/* ================= write to Google Calendar (Apps Script) ================= */
+function gCfg(){return getN().gcal||{}}
+let gT=null;
+function gKick(){const G=gCfg();if(!G.url||!SB||!S.uid)return;clearTimeout(gT);gT=setTimeout(()=>{fnCall('gsync',{},90000).then(()=>setTimeout(fullSync,500)).catch(()=>{})},4000)}
+function renderG(box){
+  if(!box)return;const G=gCfg(),st=S.items.gcalstate;
+  const style=G.done||'check';
+  let h='';
+  if(G.url){
+    h+='<div class="row" style="margin-bottom:6px"><span style="flex:1;font-weight:700" class="'+(st&&st.err?'':'ok-msg')+'">'+(st&&st.err?'⚠️ 同步出错':'✓ 已连接')+'</span><button class="btn ghost" id="gNow" style="padding:8px 12px">现在同步</button></div>';
+    if(st&&st.err)h+='<div class="err-box">'+esc(st.err)+'</div>';
+    else if(st&&st.at)h+='<div class="hint">'+new Date(st.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 检查过'+(st.left?' · 还有 '+st.left+' 件排队中（每分钟写一批）':'')+(st.errs?' · '+st.errs+' 件写不进去':'')+'</div>';
+    h+='<div class="hint" style="font-weight:700;margin:12px 0 6px">打勾之后在日历上</div><div class="seg" id="gDone"><button data-v="check" class="'+(style==='check'?'on':'')+'">✓ 加勾 + 变灰</button><button data-v="strike" class="'+(style==='strike'?'on':'')+'">删除线 + 变灰</button><button data-v="delete" class="'+(style==='delete'?'on':'')+'">直接拿掉</button></div>'+
+      '<div class="hint" style="margin-top:6px">删除线是用特殊字符做的，英文好看，中文可能歪歪的，试了不喜欢就换回来。</div>'+
+      '<div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn ghost" id="gRe" style="padding:8px 12px">全部重新写一次</button><button class="btn ghost" id="gOff" style="padding:8px 12px">停止写入</button><button class="hint" id="gHow" style="color:var(--acc);font-weight:600">设定步骤</button></div>';
+  }else{
+    h+='<button class="btn wide" id="gHow">开始设定（大约 3 分钟）</button>';
+  }
+  h+='<div id="gMsg2" class="hint" style="margin-top:8px"></div>';
+  box.innerHTML=h;
+  const msg=(t,bad)=>{const m=box.querySelector('#gMsg2');m.innerHTML=bad?'<div class="err-box">'+esc(t)+'</div>':esc(t)};
+  const run=async(wipe)=>{msg(wipe?'清空再全部重写中…（东西多的话要一两分钟）':'同步中…');try{await push();const j=await fnCall('gsync',{wipe},120000);msg(j.skipped?'还没设好':'写了 '+j.sent+' 件'+(j.left?'，还有 '+j.left+' 件之后每分钟慢慢写':'')+(j.errors&&j.errors.length?'，'+j.errors.length+' 件失败：'+j.errors[0].error:'')+' ✓');setTimeout(()=>{fullSync();setTimeout(()=>renderG(box),900)},400)}catch(e){msg(e.message||String(e),1)}};
+  const now=box.querySelector('#gNow');if(now)now.onclick=()=>run(false);
+  const re=box.querySelector('#gRe');if(re)re.onclick=()=>{if(confirm('会删掉 Google 里整个「别拖了」日历再全部重写（你其他日历不会动）。确定？'))run(true)};
+  const off=box.querySelector('#gOff');if(off)off.onclick=()=>{if(!confirm('停止写进 Google 日历？已经写进去的不会自动删，要删的话去 Google 日历把「别拖了」日历删掉。'))return;setN({gcal:{...gCfg(),url:''}});renderG(box)};
+  const dn=box.querySelector('#gDone');if(dn)dn.onclick=e=>{const b=e.target.closest('button');if(!b)return;setN({gcal:{...gCfg(),done:b.dataset.v}});dn.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));run(false)};
+  box.querySelector('#gHow').onclick=()=>{closeSheet();gGuide()};
+}
+function gGuide(){
+  let G=gCfg();
+  if(!G.secret){const a=new Uint8Array(18);crypto.getRandomValues(a);G={...G,secret:Array.from(a,x=>x.toString(16).padStart(2,'0')).join('')};setN({gcal:G})}
+  let code='';
+  sheet('<h2>写进 Google 日历<button class="x" data-close>关闭</button></h2>'+
+    '<div class="card" style="box-shadow:none;background:var(--card2)"><b>1. 开一个 Apps Script</b><div class="hint" style="margin:6px 0">电脑开 <b>script.google.com</b>（用你日历那个 Google 账号）→ 新项目 → 把原本的代码全删掉 → 贴上这个 → 按 💾 保存。<br>代码里已经放了你专属的密码，别给别人看。</div><button class="btn" id="ggCopy">复制代码</button></div>'+
+    '<div class="card" style="box-shadow:none;background:var(--card2)"><b>2. 部署成网页应用</b><div class="hint" style="margin-top:6px">右上角 <b>部署 → 新部署</b> → 齿轮选 <b>网页应用</b> → 执行身份：<b>我</b> → 谁可以访问：<b>任何人</b> → 部署。<br>会跳出授权：选你的账号 → 「高级」→「前往（不安全）」→ 允许。（这是你自己写的程序，Google 没审核过所以会警告，正常。）<br>最后复制 <b>网页应用网址</b>（/exec 结尾）。</div></div>'+
+    '<div class="card" style="box-shadow:none;background:var(--card2)"><b>3. 贴回来</b><div class="field" style="margin:8px 0"><input type="url" id="ggUrl" placeholder="https://script.google.com/macros/s/…/exec" value="'+esc(G.url||'')+'"></div><button class="btn wide" id="ggSave">保存并开始写入</button><div id="ggMsg" class="hint" style="margin-top:8px"></div></div>'+
+    '<div class="hint">写进去之后：手机桌面长按 → 小工具 → 选 Google 日历或 Samsung 日历的「月」→ 在日历 app 里把「别拖了」这个日历打勾显示。</div>',s=>{
+    fetch('push/gcal.gs?v='+Date.now()).then(r=>r.ok?r.text():Promise.reject(r.status)).then(t=>code=t.replace('__SECRET__',G.secret)).catch(()=>{});
+    const m=(t,bad)=>{s.querySelector('#ggMsg').innerHTML=bad?'<div class="err-box">'+esc(t)+'</div>':esc(t)};
+    s.querySelector('#ggCopy').onclick=async()=>{const b=s.querySelector('#ggCopy');if(!code){m('代码还在下载，等一秒再按');return}
+      try{await navigator.clipboard.writeText(code);b.textContent='✓ 复制好了';setTimeout(()=>b.textContent='复制代码',2000)}catch(e){const ta=document.createElement('textarea');ta.value=code;ta.style.cssText='width:100%;height:140px;margin-top:8px';b.after(ta);ta.select();m('自动复制不行，框里的全选后自己复制')}};
+    s.querySelector('#ggSave').onclick=async()=>{
+      const u=s.querySelector('#ggUrl').value.trim();
+      if(!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/.test(u)){m(/\/dev$/.test(u)?'这是测试用的 /dev 网址，要用部署后的 /exec 那条':'网址要像 https://script.google.com/macros/s/…/exec',1);return}
+      setN({gcal:{...gCfg(),url:u,on:true,done:gCfg().done||'check'}});const b=s.querySelector('#ggSave');b.disabled=true;m('连接中，第一次会把所有待办写进去…');
+      try{await push();const j=await fnCall('gsync',{},120000);m('写了 '+j.sent+' 件进「别拖了」日历 ✓'+(j.left?'，剩下 '+j.left+' 件之后每分钟慢慢写':''));toast('Google 日历接好了')}
+      catch(e){m(e.message||String(e),1)}finally{b.disabled=false}
     };
   });
 }

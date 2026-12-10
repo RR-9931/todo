@@ -7,6 +7,7 @@
 2. SQL Editor 跑 `push/push.sql`（推送、每分钟检查）
 3. Edge Functions → 新建 `todo-push` → 贴 `push/todo-push.ts` → Deploy → 关掉 Verify JWT
 4. （可选）Edge Functions → Secrets → `ANTHROPIC_API_KEY`（拍照看图用 Claude）
+5. （可选）写进 Google 日历：app 设置 →「📅 写进 Google 日历」照步骤把 `push/gcal.gs` 贴到 script.google.com 部署
 
 App 里：设置 → 🔔 开启通知；📆 Google 日历贴「iCal 格式的私人网址」。
 
