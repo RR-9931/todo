@@ -245,6 +245,11 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 .gsw{width:28px;height:28px;border-radius:9px;border:2px solid transparent;flex:none}
 .gsw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--card) inset}
 .fchip{font-size:13px;padding:6px 11px;border-radius:99px;background:var(--card2);color:var(--ink);font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.fchip.show,.fchip.hide{padding:0;overflow:hidden}
+.fchip.show{background:var(--green-soft);color:var(--green)}
+.fchip.hide{background:var(--red-soft);color:var(--red)}
+.fchip.show button,.fchip.hide button{padding:6px 4px 6px 11px;color:inherit;font-weight:600}
+.fchip.show button+button,.fchip.hide button+button{padding:6px 10px 6px 4px;opacity:.7}
 .fchip.cal{background:var(--card);box-shadow:var(--shadow)}
 .fchip.cal i{width:10px;height:10px;border-radius:4px;display:inline-block}
 .fchip.cal.off{opacity:.45;text-decoration:line-through}
@@ -823,7 +828,7 @@ const SP={
         row('look','🎨','#0E8A8A','外观',themeName())+
         row('backup','💾','#616161','备份与还原','下载 / 导入备份档')+
         '<button class="srow" id="sGuide"><span class="sic" style="background:#4a5263">🛠</span><span class="stx"><b>Supabase 设定指南</b><small>推送、日历、看图第一次要设定</small></span><span class="chev">›</span></button>'+
-      '</div><div class="sfoot">别拖了 v7.2 · 资料存在书斋的 Supabase（表 todo_docs）</div>';
+      '</div><div class="sfoot">别拖了 v7.4 · 资料存在书斋的 Supabase（表 todo_docs）</div>';
   },
   account(){
     const err=SY.err;
@@ -1187,9 +1192,14 @@ function bindSwipe(){
 /* ================= Google Calendar (via todo-push) ================= */
 const CALC=['#2F6BE0','#1E8A52','#B26A00','#7C6CF2','#C9302C','#0E8A8A'];
 function calAll(){const c=S.items.calcache;return c&&Array.isArray(c.events)?c.events:[]}
+const hasWord=(t,ws)=>ws.some(w=>w&&String(t).toLowerCase().includes(String(w).toLowerCase()));
 function evHidden(e,N){N=N||getN();const cal=N.cals[e.ci];if(cal&&cal.show===false)return true;const t=String(e.t||'');
   if((N.hideTitles||[]).includes(t))return true;if((N.hideEv||[]).includes(e.id))return true;
-  return (N.hideWords||[]).some(w=>w&&t.toLowerCase().includes(String(w).toLowerCase()))}
+  if(hasWord(t,N.hideWords||[]))return true;
+  const fw=fWords(cal),sh=fw.filter(x=>x.m==='show').map(x=>x.w),hd=fw.filter(x=>x.m!=='show').map(x=>x.w);
+  if(sh.length&&!hasWord(t,sh))return true;if(hd.length&&hasWord(t,hd))return true;
+  return false}
+function fWords(cal){return ((cal&&cal.fwords)||[]).map(x=>typeof x==='string'?{w:x,m:cal.fmode==='only'?'show':'hide'}:x).filter(x=>x&&x.w)}
 function calEvents(){const N=getN();if(N.calShow===false)return [];return calAll().filter(e=>!evHidden(e,N))}
 const evLocalDay=e=>e.ad?e.s:ymd(new Date(e.s));
 const hmOf=iso=>{const d=new Date(iso);return pad(d.getHours())+':'+pad(d.getMinutes())};
@@ -1242,22 +1252,26 @@ async function calRefresh(say){
   return j;
 }
 function renderCal(box){
-  if(!box)return;const N=getN(),c=S.items.calcache,errs=(c&&c.errors)||[],G=getN().gcal||{};
+  if(!box)return;{const n0=getN();if((n0.hideWords||[]).length){setN({cals:n0.cals.map(c=>({...c,fmode:c.fmode||'hide',fwords:[...fWords(c),...n0.hideWords.filter(w=>!fWords(c).some(o=>o.w===w)).map(w=>({w,m:'hide'}))]})),hideWords:[]})}}
+  const N=getN(),c=S.items.calcache,errs=(c&&c.errors)||[],G=getN().gcal||{};
   let h='<div class="hint" style="margin:0 4px 12px">读进来的行程会出现在「今天」和「日历」，也会推送提醒（提前多久在「默认提醒」改）。只读，不会改你的日历。</div>';
   if(N.cals.length){
     h+=N.cals.map((x,i)=>{const e=errs.find(r=>r.i===i),isG=/calendar\.google\.com/.test(x.url);
       return '<div class="scard"><div class="row" style="gap:10px"><span style="width:14px;height:14px;border-radius:5px;flex:none;background:'+CALC[i%CALC.length]+'"></span><div style="flex:1;min-width:0"><b>'+esc(x.name||'日历 '+(i+1))+'</b><div class="hint" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(isG?'Google 日历':esc(x.url.replace(/^https?:\/\//,'').split('/')[0]))+'</div></div><button class="sx" data-cdel="'+i+'" aria-label="删除">删除</button></div>'+
         (e?'<div class="err-box">⚠️ '+esc(e.error)+'</div>':'')+
         '<div class="stog" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"><span class="stx"><b style="font-size:14px">在别拖了显示</b><small>关掉 = 不显示、不提醒、不进汇总</small></span>'+swi('cs'+i,x.show!==false,' data-cshow="'+i+'"')+'</div>'+
+        (x.show!==false?'<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between"><b style="font-size:14px">🔎 筛选</b><span class="hint">'+(()=>{const all=calAll().filter(ev=>ev.ci===i).length,sh=calEvents().filter(ev=>ev.ci===i).length;return all?'显示 '+sh+' / '+all:''})()+'</span></div>'+
+          '<div class="row" style="gap:6px;margin-top:8px"><input type="text" class="tin" style="flex:1;min-width:0" data-fwin="'+i+'" placeholder="打一个字，例：IoT"><button class="btn" data-fwadd="'+i+'" data-m="show" style="padding:9px 10px">👀 只看</button><button class="btn ghost" data-fwadd="'+i+'" data-m="hide" style="padding:9px 10px">🙈 不看</button></div>'+
+          (fWords(x).length?'<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">'+fWords(x).map((o,k)=>'<span class="fchip '+(o.m==='show'?'show':'hide')+'"><button data-fwtog="'+i+':'+k+'" title="点一下切换看 / 不看">'+(o.m==='show'?'👀 ':'🙈 ')+esc(o.w)+'</button><button data-fwdel="'+i+':'+k+'" aria-label="删除">✕</button></span>').join('')+'</div>'+
+            '<div class="hint" style="margin-top:6px">'+(()=>{const fw=fWords(x),sh=fw.filter(o=>o.m==='show'),hd=fw.filter(o=>o.m!=='show');return (sh.length?'只显示含「'+sh.map(o=>esc(o.w)).join('」或「')+'」的':'全部显示')+(hd.length?'，但含「'+hd.map(o=>esc(o.w)).join('」或「')+'」的不显示':'')+'。点字可以切换 👀 / 🙈。'})()+'</div>'
+          :'<div class="hint" style="margin-top:6px">还没有字 = 全部显示。👀 = 只看有这个字的，🙈 = 有这个字的不看。</div>')+'</div>':'')+
         '<div class="stog" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"><span class="stx"><b style="font-size:14px">也写进 Google 日历</b><small>'+(isG?'<span style="color:var(--amber)">⚠️ 这本来就是 Google 的，开了会重复</span>':'给桌面 widget 看')+'</small></span>'+swi('ct'+i,!!x.toG,' data-ctog="'+i+'"')+'</div></div>'}).join('');
     if(N.cals.some(x=>x.toG)&&!G.url)h+='<div class="tip">要先设好「写进 Google 日历」，上面的开关才会生效。<button data-go="gcal" style="color:var(--acc);font-weight:700">去设 ›</button></div>';
     const n=c&&c.events?c.events.length:0;
-    const hw=N.hideWords||[],ht=N.hideTitles||[],he=N.hideEv||[];
-    h+='<div class="scard"><div class="stitle">🔎 筛选 <i class="info" data-tip="标题里有这些字的行程都不显示、不提醒。<br>在行程详情按「同名的都不显示」也会加到这里。">i</i></div>'+
-      '<div class="row" style="gap:8px"><input type="text" id="fwIn" class="tin" style="flex:1" placeholder="例：Transfer、Holiday"><button class="btn" id="fwAdd" style="padding:9px 14px">加</button></div>'+
-      ((hw.length||ht.length)?'<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">'+hw.map((w,i)=>'<button class="fchip" data-fw="'+i+'">含「'+esc(w)+'」 ✕</button>').join('')+ht.map((w,i)=>'<button class="fchip" data-ft="'+i+'">「'+esc(w)+'」 ✕</button>').join('')+'</div>':'<div class="hint" style="margin-top:8px">还没有筛选。</div>')+
-      (he.length?'<div class="row" style="margin-top:10px"><span class="hint" style="flex:1">另外单独隐藏了 '+he.length+' 个行程</span><button class="sx" id="feClr" style="color:var(--acc);background:var(--acc-soft)">全部恢复</button></div>':'')+
-      (calAll().length?'<div class="hint" style="margin-top:8px">现在显示 '+calEvents().length+' / '+calAll().length+' 个行程</div>':'')+'</div>';
+    const ht=N.hideTitles||[],he=N.hideEv||[];
+    if(ht.length||he.length)h+='<div class="scard"><div class="stitle">🙈 单独隐藏的 <i class="info" data-tip="在行程详情按「不显示这一个 / 同名的都不显示」的都在这里。">i</i></div>'+
+      (ht.length?'<div class="row" style="flex-wrap:wrap;gap:6px">'+ht.map((w,i)=>'<button class="fchip" data-ft="'+i+'">「'+esc(w)+'」 ✕</button>').join('')+'</div>':'')+
+      (he.length?'<div class="row" style="margin-top:10px"><span class="hint" style="flex:1">另外隐藏了 '+he.length+' 个单次行程</span><button class="sx" id="feClr" style="color:var(--acc);background:var(--acc-soft)">全部恢复</button></div>':'')+'</div>';
     h+='<div class="scard"><div class="stog"><span class="stx"><b>在「今天」和「日历」显示</b><small>'+(c&&c.at?n+' 个行程 · '+new Date(c.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 更新，每 15 分钟自动更新':'还没读到')+'</small></span>'+swi('cShow',N.calShow!==false)+'</div><button class="btn ghost wide" id="cNow" style="margin-top:10px">立即更新</button></div>';
   }
   h+='<div class="scard"><details'+(N.cals.length?'':' open')+'><summary class="stitle" style="cursor:pointer;color:var(--acc);margin:0">＋ 加一个日历</summary>'+
@@ -1275,8 +1289,12 @@ function renderCal(box){
     setN({cals:[...getN().cals,{url:u,name:nm||null}]});add.disabled=true;await run();add.disabled=false};
   box.querySelectorAll('[data-cdel]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.cdel,x=getN().cals[i];if(!confirm('不再读「'+(x.name||'日历 '+(i+1))+'」？（不会动到你的 Google 日历）'))return;setN({cals:getN().cals.filter((_,k)=>k!==i)});renderCal(box);run()});
   box.querySelectorAll('[data-cshow]').forEach(c=>c.onchange=()=>{const i=+c.dataset.cshow;setN({cals:getN().cals.map((y,k)=>k===i?{...y,show:c.checked}:y)});render();renderCal(box)});
-  const fwA=box.querySelector('#fwAdd');if(fwA){const go=()=>{const v=box.querySelector('#fwIn').value.trim();if(!v)return;setN({hideWords:[...new Set([...(getN().hideWords||[]),v])]});render();renderCal(box)};fwA.onclick=go;box.querySelector('#fwIn').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)go()}}
-  box.querySelectorAll('[data-fw]').forEach(b=>b.onclick=()=>{const i=+b.dataset.fw;setN({hideWords:(getN().hideWords||[]).filter((_,k)=>k!==i)});render();renderCal(box)});
+  const setCal=(i,f)=>{setN({cals:getN().cals.map((y,k)=>k===i?f({...y}):y)});render();renderCal(box)};
+  const addW=(i,m)=>{const inp=box.querySelector('[data-fwin="'+i+'"]'),v=inp.value.trim();if(!v){inp.focus();return}setCal(i,y=>{const fw=fWords(y).filter(o=>o.w.toLowerCase()!==v.toLowerCase());return {...y,fmode:null,fwords:[...fw,{w:v,m}]}})};
+  box.querySelectorAll('[data-fwadd]').forEach(b=>b.onclick=()=>addW(+b.dataset.fwadd,b.dataset.m));
+  box.querySelectorAll('[data-fwin]').forEach(inp=>inp.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)addW(+inp.dataset.fwin,'hide')});
+  box.querySelectorAll('[data-fwtog]').forEach(b=>b.onclick=()=>{const [i,k]=b.dataset.fwtog.split(':').map(Number);setCal(i,y=>({...y,fmode:null,fwords:fWords(y).map((o,j)=>j===k?{...o,m:o.m==='show'?'hide':'show'}:o)}))});
+  box.querySelectorAll('[data-fwdel]').forEach(b=>b.onclick=()=>{const [i,k]=b.dataset.fwdel.split(':').map(Number);setCal(i,y=>({...y,fmode:null,fwords:fWords(y).filter((_,j)=>j!==k)}))});
   box.querySelectorAll('[data-ft]').forEach(b=>b.onclick=()=>{const i=+b.dataset.ft;setN({hideTitles:(getN().hideTitles||[]).filter((_,k)=>k!==i)});render();renderCal(box)});
   const fe=box.querySelector('#feClr');if(fe)fe.onclick=()=>{setN({hideEv:[]});render();renderCal(box)};
   box.querySelectorAll('[data-ctog]').forEach(c=>c.onchange=()=>{const i=+c.dataset.ctog,x=getN().cals[i];if(c.checked&&/calendar\.google\.com/.test(x.url)&&!confirm('这个日历本来就在你的 Google 里，再写一份会在 widget 上重复出现。确定要开？')){c.checked=false;return}setN({cals:getN().cals.map((y,k)=>k===i?{...y,toG:c.checked}:y)});toast(c.checked?'好，下次同步会把它写进 Google（几秒到一分钟）':'好，之后会从 Google 拿掉');renderCal(box)});
