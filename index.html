@@ -573,6 +573,7 @@ function render(){
     if(recent.length)h+='<div class="sec">最近做完的</div>'+block(recent);
   }
   V.innerHTML=h;bindSwipe();
+  if(hasLayer())armNav();else syncNav();
   try{const n=open.filter(t=>t.due&&t.due<=T).length;if('setAppBadge' in navigator){n?navigator.setAppBadge(n).catch(()=>{}):navigator.clearAppBadge().catch(()=>{})}}catch(e){}
   requestAnimationFrame(()=>{
     V.querySelectorAll('.fg[data-off]').forEach(c=>c.style.strokeDashoffset=c.dataset.off);
@@ -633,8 +634,29 @@ function openNoList(){
 document.addEventListener('click',e=>{const i=e.target.closest('.info[data-tip]');if(!i)return;const n=i.parentElement.querySelector('.tip');if(n){n.remove();return}const d=document.createElement('div');d.className='tip';d.innerHTML=i.dataset.tip;i.parentElement.appendChild(d)});
 $('#fab').onclick=()=>quickAdd();
 
+/* ================= back button (Android) ================= */
+// 有东西开着就在历史里放一个「门」；按返回只关最上面那一层，还有东西开着就再放回去。
+let navGuard=false,navSuppress=false;
+function hasLayer(){return !!$('#layer').children.length||!!openList||tab!=='today'}
+function armNav(){if(!navGuard){try{history.pushState({bt:1},'')}catch(e){}navGuard=true}}
+function syncNav(){setTimeout(()=>{if(navGuard&&!hasLayer()){navSuppress=true;navGuard=false;history.back()}},0)}
+function backOne(){
+  const L=$('#layer'),w=L.querySelectorAll('.sheetwrap'),pg=L.querySelector('.spage');
+  if(w.length){closeSheet();return}
+  if(pg){if(pg.dataset.page&&pg.dataset.page!=='home')settings('home');else L.innerHTML='';return}
+  if(L.children.length){L.innerHTML='';return}
+  if(openList){openList=null;render();return}
+  if(tab!=='today'){tab='today';LS.set('todo:tab',tab);window.scrollTo(0,0);render();return}
+}
+window.addEventListener('popstate',()=>{
+  if(navSuppress){navSuppress=false;return}
+  navGuard=false;backOne();
+  if(hasLayer())armNav();
+});
+
 /* ================= sheets ================= */
 function sheet(html,setup){
+  armNav();
   const L=$('#layer');let host=L;
   if(L.querySelector('.spage')){host=document.createElement('div');host.className='sheetwrap';L.appendChild(host)}else L.innerHTML='';
   host.insertAdjacentHTML('beforeend','<div class="dim" data-close></div><div class="sheet"><div class="grab"></div>'+html+'</div>');
@@ -643,7 +665,7 @@ function sheet(html,setup){
   if(setup)setup(s);
   return s;
 }
-function closeSheet(){const w=$('#layer').querySelectorAll('.sheetwrap');if(w.length){w[w.length-1].remove();if($('#layer .spage'))setTimeout(()=>{const p=$('#layer .spage');if(p&&p.dataset.page)settings(p.dataset.page,true)},50);return}$('#layer').innerHTML=''}
+function closeSheet(){syncNav();const w=$('#layer').querySelectorAll('.sheetwrap');if(w.length){w[w.length-1].remove();if($('#layer .spage'))setTimeout(()=>{const p=$('#layer .spage');if(p&&p.dataset.page)settings(p.dataset.page,true)},50);return}$('#layer').innerHTML=''}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 
 function quickAdd(preDue){
@@ -763,7 +785,7 @@ const timeIn=(id,v)=>'<input type="time" class="tin" id="'+id+'" value="'+esc(v)
 function themeName(){let v=null;try{v=localStorage.getItem('mm-theme')}catch(e){}return v==='dark'?'深色':v==='light'?'浅色':'跟手机'}
 function leadsText(L,isNote){if(!L.length)return '不提醒';return L.slice().sort((a,b)=>b-a).map(n=>n===0?(isNote?'当天':'准时'):leadName(n).replace('提前','前')).join(' + ')}
 async function settings(page,keep){
-  page=page||'home';
+  page=page||'home';armNav();
   const L=$('#layer');let pg=L.querySelector('.spage');
   const fresh=!pg;
   if(fresh){L.innerHTML='<div class="spage"></div>';pg=L.querySelector('.spage')}
@@ -796,7 +818,7 @@ const SP={
         row('look','🎨','#0E8A8A','外观',themeName())+
         row('backup','💾','#616161','备份与还原','下载 / 导入备份档')+
         '<button class="srow" id="sGuide"><span class="sic" style="background:#4a5263">🛠</span><span class="stx"><b>Supabase 设定指南</b><small>推送、日历、看图第一次要设定</small></span><span class="chev">›</span></button>'+
-      '</div><div class="sfoot">别拖了 v7 · 资料存在书斋的 Supabase（表 todo_docs）</div>';
+      '</div><div class="sfoot">别拖了 v7.1 · 资料存在书斋的 Supabase（表 todo_docs）</div>';
   },
   account(){
     const err=SY.err;
