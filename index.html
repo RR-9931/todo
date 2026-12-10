@@ -163,6 +163,54 @@ nav .badge{position:absolute;margin-left:22px;margin-top:-2px;background:var(--r
 .ok-msg{color:var(--green)}
 .confetti{position:fixed;pointer-events:none;z-index:70;width:8px;height:12px;border-radius:2px;top:0;left:0}
 
+/* settings page */
+.spage{position:fixed;inset:0;background:var(--bg);z-index:35;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.sheetwrap .dim{z-index:50}.sheetwrap .sheet{z-index:51}
+.shead{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);max-width:640px;margin:0 auto}
+.shead b{font-size:18px}
+.sback{width:40px;height:40px;border-radius:14px;background:var(--card);box-shadow:var(--shadow);font-size:28px;line-height:1;display:grid;place-items:center;color:var(--ink)}
+.sbody{max-width:640px;margin:0 auto;padding:6px 16px calc(40px + env(safe-area-inset-bottom))}
+.sbody.in{animation:up .3s cubic-bezier(.2,.9,.25,1)}
+.sbody.fromright{animation:sR .28s cubic-bezier(.2,.9,.25,1)}
+.sbody.fromleft{animation:sL .28s cubic-bezier(.2,.9,.25,1)}
+@keyframes sR{from{transform:translateX(40px);opacity:0}}
+@keyframes sL{from{transform:translateX(-40px);opacity:0}}
+.sgrp{font-size:13px;font-weight:700;color:var(--ink2);margin:22px 8px 8px;letter-spacing:.5px}
+.slist{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;margin-bottom:14px}
+.srow{display:flex;align-items:center;gap:12px;width:100%;padding:13px 14px;text-align:left;border-top:1px solid var(--line);transition:background .15s}
+.srow:first-child{border-top:0}
+.srow:active{background:var(--card2)}
+.srow.sel{background:var(--acc-soft)}
+.sic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-size:18px;flex:none;color:#fff}
+.stx{flex:1;min-width:0;display:flex;flex-direction:column}
+.stx b{font-size:16px;font-weight:600}
+.stx small{font-size:13px;color:var(--ink2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stx small.warn{color:var(--red);font-weight:600}
+.chev{color:var(--ink2);font-size:22px;flex:none}
+.scard{display:block;width:100%;text-align:left;background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:16px;margin-bottom:12px}
+.scard.acc{display:flex;align-items:center;gap:12px;margin-top:4px}
+.srowi{display:flex;align-items:center;gap:12px}
+.ava{width:48px;height:48px;border-radius:50%;background:var(--acc);color:var(--on-acc);display:grid;place-items:center;font-size:20px;font-weight:700;flex:none}
+.stitle{font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.stog{display:flex;align-items:center;gap:12px}
+.ssub{margin-top:12px;padding-top:4px;border-top:1px solid var(--line);transition:opacity .2s}
+.ssub.off{opacity:.4;pointer-events:none}
+.sline{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0}
+.sline>span{font-size:15px;color:var(--ink)}
+.tin{border:1.5px solid var(--line);background:var(--card2);border-radius:11px;padding:7px 10px;font-size:15px;color:var(--ink);outline:none}
+.sw{appearance:none;-webkit-appearance:none;width:50px;height:30px;border-radius:99px;background:var(--line);position:relative;transition:background .2s;flex:none;cursor:pointer;margin:0}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .2s}
+.sw:checked{background:var(--acc)}
+.sw:checked::after{left:23px}
+.sbig{text-align:center;padding:22px 18px}
+.sbig .bigic{font-size:40px;display:block;margin-bottom:6px}
+.sbig b{font-size:18px;display:block;margin-bottom:4px}
+.sbig.ok{background:linear-gradient(180deg,var(--green-soft),var(--card))}
+.sbig.bad{background:linear-gradient(180deg,var(--red-soft),var(--card))}
+.sdanger{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line)}
+.sx{font-size:13px;color:var(--red);font-weight:600;padding:6px 10px;border-radius:10px;background:var(--red-soft)}
+.sfoot{text-align:center;font-size:12px;color:var(--ink2);margin:20px 0 10px}
+details>summary{list-style:none}details>summary::-webkit-details-marker{display:none}
 /* notes */
 .task.note .nicon{flex:none;width:26px;height:26px;display:grid;place-items:center;font-size:20px;margin-top:1px}
 .task.note.past .ttl{color:var(--ink2)}
@@ -587,13 +635,15 @@ $('#fab').onclick=()=>quickAdd();
 
 /* ================= sheets ================= */
 function sheet(html,setup){
-  const L=$('#layer');L.innerHTML='<div class="dim" data-close></div><div class="sheet"><div class="grab"></div>'+html+'</div>';
-  const s=L.querySelector('.sheet');
-  L.querySelectorAll('[data-close]').forEach(x=>x.addEventListener('click',closeSheet));
+  const L=$('#layer');let host=L;
+  if(L.querySelector('.spage')){host=document.createElement('div');host.className='sheetwrap';L.appendChild(host)}else L.innerHTML='';
+  host.insertAdjacentHTML('beforeend','<div class="dim" data-close></div><div class="sheet"><div class="grab"></div>'+html+'</div>');
+  const s=host.querySelector('.sheet');
+  host.querySelectorAll('[data-close]').forEach(x=>x.addEventListener('click',closeSheet));
   if(setup)setup(s);
   return s;
 }
-function closeSheet(){$('#layer').innerHTML=''}
+function closeSheet(){const w=$('#layer').querySelectorAll('.sheetwrap');if(w.length){w[w.length-1].remove();if($('#layer .spage'))setTimeout(()=>{const p=$('#layer .spage');if(p&&p.dataset.page)settings(p.dataset.page,true)},50);return}$('#layer').innerHTML=''}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 
 function quickAdd(preDue){
@@ -706,32 +756,115 @@ function editList(id){
   });
 }
 
-function settings(){
-  let v=null;try{v=localStorage.getItem('mm-theme')}catch(e){}
-  const err=SY.err;
-  sheet('<h2>设置<button class="x" data-close>关闭</button></h2>'+
-    '<div class="field"><label>外观 <i class="info" data-tip="跟总入口、钱簿、事后诸葛亮共用这个设定。">i</i></label><div class="seg" id="th"><button data-v="" class="'+(!v?'on':'')+'">跟手机</button><button data-v="light" class="'+(v==='light'?'on':'')+'">浅色</button><button data-v="dark" class="'+(v==='dark'?'on':'')+'">深色</button></div></div>'+
-    '<div class="field"><label>通知 <i class="info" data-tip="到点会跳通知（会响会震，按掉才消失），上面有「搞定」和「10 分钟后」按钮。<br>每天早上汇总今天要做的，晚上还没做完会来催你。">i</i></label><div id="nBox"></div></div>'+
-    '<div class="field"><label>📆 Google 日历 <i class="info" data-tip="贴 Google 日历的「iCal 格式的私人网址」，日历的行程就会出现在今天 / 即将里，也会推送提醒。<br>只读，不会改你的日历。网址等于钥匙，不要给别人。">i</i></label><div id="cBox"></div></div>'+
-    '<div class="field"><label>📅 写进 Google 日历 <i class="info" data-tip="把别拖了的待办和记事写进你 Google 日历里一个叫「别拖了」的日历，这样手机自带的日历月视图 widget 就看得到。<br>只写别拖了自己的东西，你原本的日历不会碰、也不会重复。">i</i></label><div id="gBox"></div></div>'+
-    '<div class="field"><label>同步</label><div>'+syncText()+'</div>'+(err?'<div class="err-box">Supabase 回的原话：'+esc(err)+'</div>':'')+
-      '<div class="hint" style="margin-top:6px">'+(SY.email?'登入：'+esc(SY.email):'还没登入')+' · 待上传 '+Object.keys(S.dirty).length+' 件</div>'+
-      '<div class="row" style="margin-top:10px"><button class="btn ghost" id="sNow">现在同步</button>'+(SY.email?'<button class="btn ghost" id="sOut">登出</button>':'<button class="btn ghost" id="sIn">登入</button>')+'</div></div>'+
-    '<div class="field"><label>备份</label><div class="row"><button class="btn ghost" id="bExp">下载备份</button><label class="btn ghost" style="display:inline-block">导入备份<input type="file" id="bImp" accept=".json,application/json" hidden></label></div></div>'+
-    '<button class="hint" id="sGuide" style="color:var(--acc);font-weight:600;margin-bottom:8px">🛠 Supabase 设定指南（推送 / 日历 / 看图都靠它）</button>'+
-    '<div class="hint">别拖了 v6.3 · 资料存在书斋的 Supabase（表 todo_docs）</div>',s=>{
-    s.querySelector('#th').onclick=e=>{const b=e.target.closest('button');if(!b)return;try{b.dataset.v?localStorage.setItem('mm-theme',b.dataset.v):localStorage.removeItem('mm-theme')}catch(x){}applyTheme();s.querySelectorAll('#th button').forEach(x=>x.classList.toggle('on',x===b))};
-    renderPush(s.querySelector('#nBox'));renderCal(s.querySelector('#cBox'));renderG(s.querySelector('#gBox'));
-    s.querySelector('#sGuide').onclick=()=>{closeSheet();pushGuide()};
-    s.querySelector('#sNow').onclick=()=>{closeSheet();fullSync()};
-    const o=s.querySelector('#sOut');if(o)o.onclick=async()=>{if(!confirm('登出？书斋也会一起登出（共用同一个登入）。这台设备上还没上传的改动会不见。'))return;try{await SB.auth.signOut()}catch(e){}LS.del(KEY);location.reload()};
-    const i=s.querySelector('#sIn');if(i)i.onclick=()=>{closeSheet();showAuth(CFG.url&&CFG.key?'login':'setup')};
-    s.querySelector('#bExp').onclick=()=>{const blob=new Blob([JSON.stringify({app:'bietuole',v:1,at:new Date().toISOString(),items:S.items},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='别拖了备份-'+TODAY()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
-    s.querySelector('#bImp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(j.app!=='bietuole'||!j.items)throw new Error('这不是「别拖了」的备份档');let n=0;Object.values(j.items).forEach(o=>{if(o&&o.id&&(o.type==='task'||o.type==='list')){put(o);n++}});closeSheet();render();toast('导入了 '+n+' 项')}catch(x){toast('导入失败：'+x.message)}};
-  });
+/* ================= settings (full page, drill-down) ================= */
+const SPAGES={home:'设置',account:'账号和同步',push:'推送通知',leads:'默认提醒',summary:'汇总与回顾',cals:'看哪些日历',gcal:'写进 Google 日历',look:'外观',backup:'备份与还原'};
+const swi=(id,on,extra)=>'<input type="checkbox" class="sw" id="'+id+'"'+(on?' checked':'')+(extra||'')+'>';
+const timeIn=(id,v)=>'<input type="time" class="tin" id="'+id+'" value="'+esc(v)+'">';
+function themeName(){let v=null;try{v=localStorage.getItem('mm-theme')}catch(e){}return v==='dark'?'深色':v==='light'?'浅色':'跟手机'}
+function leadsText(L,isNote){if(!L.length)return '不提醒';return L.slice().sort((a,b)=>b-a).map(n=>n===0?(isNote?'当天':'准时'):leadName(n).replace('提前','前')).join(' + ')}
+async function settings(page,keep){
+  page=page||'home';
+  const L=$('#layer');let pg=L.querySelector('.spage');
+  const fresh=!pg;
+  if(fresh){L.innerHTML='<div class="spage"></div>';pg=L.querySelector('.spage')}
+  const back=pg.dataset.page&&pg.dataset.page!=='home'&&page==='home';
+  pg.dataset.page=page;
+  if(page==='push'||page==='home')await pushCheck();
+  const head='<div class="shead">'+(page==='home'?'<span style="width:40px"></span>':'<button class="sback" data-go="home" aria-label="返回">‹</button>')+'<b>'+SPAGES[page]+'</b>'+(page==='home'?'<button class="sback" id="sClose" aria-label="关闭" style="font-size:22px">✕</button>':'<span style="width:40px"></span>')+'</div>';
+  pg.innerHTML=head+'<div class="sbody'+(keep?'':fresh?' in':back?' fromleft':' fromright')+'">'+(SP[page]||SP.home)()+'</div>';
+  pg.scrollTop=0;
+  pg.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>settings(b.dataset.go));
+  const c=pg.querySelector('#sClose');if(c)c.onclick=closeSheet;
+  (SB_[page]||(()=>{}))(pg.querySelector('.sbody'));
 }
-$('#setBtn').onclick=settings;
-$('#syncChip').onclick=()=>{if(SY.state==='login')showAuth(CFG.url&&CFG.key?'login':'setup');else settings()};
+const row=(go,icon,bg,title,sub,warn)=>'<button class="srow" data-go="'+go+'"><span class="sic" style="background:'+bg+'">'+icon+'</span><span class="stx"><b>'+title+'</b><small'+(warn?' class="warn"':'')+'>'+sub+'</small></span><span class="chev">›</span></button>';
+const SP={
+  home(){
+    const N=getN(),G=N.gcal||{},st=S.items.gcalstate,cc=S.items.calcache,calErr=cc&&cc.errors&&cc.errors.length;
+    const pushSub={on:'开着',off:'没开',denied:'被你挡掉了',nosupport:'这个浏览器不支持'}[pushState]||'…';
+    const sum=[N.morning?'早上 '+N.morningAt:'',N.evening?'晚上 '+N.eveningAt:'',N.weekly?'礼拜'+'日一二三四五六'[N.weeklyDay]+'回顾':''].filter(Boolean).join(' · ')||'全部关掉';
+    const ini=(SY.email||'?').slice(0,1).toUpperCase();
+    return '<button class="scard acc" data-go="account"><span class="ava">'+esc(ini)+'</span><span class="stx"><b>'+(SY.email?esc(SY.email):'还没登入')+'</b><small'+(SY.state==='err'?' class="warn"':'')+'>'+syncText()+(Object.keys(S.dirty).length?' · '+Object.keys(S.dirty).length+' 件待上传':'')+'</small></span><span class="chev">›</span></button>'+
+      '<div class="sgrp">提醒</div><div class="slist">'+
+        row('push','🔔','#2F6BE0','推送通知',pushSub,pushState!=='on')+
+        row('leads','⏰','#B26A00','默认提醒','待办 '+leadsText(N.leads)+' · 记事 '+leadsText(N.noteLeads,1))+
+        row('summary','📰','#1E8A52','汇总与回顾',sum)+
+      '</div><div class="sgrp">日历</div><div class="slist">'+
+        row('cals','📆','#7C6CF2','看哪些日历',N.cals.length?N.cals.length+' 个日历'+(cc&&cc.events?' · '+cc.events.length+' 个行程':'')+(calErr?' · 有 '+calErr+' 个读不到':''):'还没加',calErr)+
+        row('gcal','📅','#C9302C','写进 Google 日历',G.url?(st&&st.err?'⚠️ 出错了':'已连接 ✓'+(N.cals.some(x=>x.toG)?' · 含转写的日历':'')):'没设定（桌面 widget 要用）',st&&st.err)+
+      '</div><div class="sgrp">其他</div><div class="slist">'+
+        row('look','🎨','#0E8A8A','外观',themeName())+
+        row('backup','💾','#616161','备份与还原','下载 / 导入备份档')+
+        '<button class="srow" id="sGuide"><span class="sic" style="background:#4a5263">🛠</span><span class="stx"><b>Supabase 设定指南</b><small>推送、日历、看图第一次要设定</small></span><span class="chev">›</span></button>'+
+      '</div><div class="sfoot">别拖了 v7 · 资料存在书斋的 Supabase（表 todo_docs）</div>';
+  },
+  account(){
+    const err=SY.err;
+    return '<div class="scard"><div class="srowi"><span class="ava">'+esc((SY.email||'?').slice(0,1).toUpperCase())+'</span><span class="stx"><b>'+(SY.email?esc(SY.email):'还没登入')+'</b><small>跟书斋共用同一个账号</small></span></div></div>'+
+      '<div class="scard"><div class="sline"><span>同步状态</span><b>'+syncText()+'</b></div><div class="sline"><span>待上传</span><b>'+Object.keys(S.dirty).length+' 件</b></div>'+(err?'<div class="err-box">Supabase 原话：'+esc(err)+'</div>':'')+'<button class="btn wide" id="aSync" style="margin-top:10px">现在同步</button></div>'+
+      (SY.email?'<div class="sdanger"><button class="btn danger wide" id="aOut">登出</button><div class="hint" style="margin-top:6px">书斋也会一起登出。还没上传的改动会不见。</div></div>':'<button class="btn wide" id="aIn">登入</button>');
+  },
+  push(){return '<div id="nBox"></div>'},
+  leads(){
+    const N=getN(),chips=(id,list,cur,noteMode)=>'<div class="seg" id="'+id+'">'+list.map(([v,l])=>'<button data-v="'+v+'" class="'+(cur.includes(v)?'on':'')+'">'+(v?'提前'+l:noteMode?'当天':'准时')+'</button>').join('')+'</div>';
+    return '<div class="hint" style="margin:0 4px 12px">每件待办也可以在自己的详细页另外设。这里是「默认」，可以选好几个。</div>'+
+      '<div class="scard"><div class="stitle">✅ 待办 <i class="info" data-tip="有填时间的待办才会推送。没时间的会在早上汇总里出现。">i</i></div>'+chips('lLead',LEADS,N.leads)+'<div class="hint" id="lLeadH" style="margin-top:8px">现在：'+leadsText(N.leads)+'</div></div>'+
+      '<div class="scard"><div class="stitle">📌 记事（生日、纪念日） <i class="info" data-tip="没填时间的记事，会在早上汇总的时间（'+esc(N.morningAt)+'）推送。">i</i></div>'+chips('lNote',LEADS.filter(x=>x[0]===0||x[0]>=1440),N.noteLeads,1)+'<div class="hint" id="lNoteH" style="margin-top:8px">现在：'+leadsText(N.noteLeads,1)+'</div></div>'+
+      '<div class="scard"><div class="stitle">📆 日历行程 <i class="info" data-tip="从 Google 日历（或其他 iCal）读进来的行程。全天的行程不会单独推送，会在汇总里。">i</i></div>'+chips('lCal',LEADS.filter(x=>x[0]<=1440),N.calLeads)+'<button class="hint" id="lCalOff" style="margin-top:8px;color:var(--acc);font-weight:600">'+(N.calLeads.length?'行程都不提醒':'')+'</button><div class="hint" id="lCalH" style="margin-top:4px">现在：'+leadsText(N.calLeads)+'</div></div>'+
+      (pushState==='on'?'':'<div class="tip">⚠️ 推送通知还没开，这些提醒暂时不会响。<button data-go="push" style="color:var(--acc);font-weight:700">去开 ›</button></div>');
+  },
+  summary(){
+    const N=getN();
+    return '<div class="scard"><div class="stog"><span class="stx"><b>☀️ 早上汇总</b><small>逾期的 + 接下来几天要做的、行程、生日</small></span>'+swi('sAm',N.morning)+'</div>'+
+        '<div class="ssub'+(N.morning?'':' off')+'"><div class="sline"><span>时间</span>'+timeIn('sAmT',N.morningAt)+'</div><div class="sline" style="align-items:flex-start;flex-direction:column;gap:8px"><span>看几天</span><div class="seg" id="sAhead">'+[[0,'只看今天'],[1,'到明天'],[2,'到后天'],[6,'一个礼拜']].map(([v,l])=>'<button data-v="'+v+'" class="'+(+N.ahead===v?'on':'')+'">'+l+'</button>').join('')+'</div></div></div></div>'+
+      '<div class="scard"><div class="stog"><span class="stx"><b>🌙 晚上催</b><small>今天还有没做完的才会叫，顺便预告明天</small></span>'+swi('sPm',N.evening)+'</div>'+
+        '<div class="ssub'+(N.evening?'':' off')+'"><div class="sline"><span>时间</span>'+timeIn('sPmT',N.eveningAt)+'</div></div></div>'+
+      '<div class="scard"><div class="stog"><span class="stx"><b>📊 每周回顾</b><small>做完几件、拖最久的、下礼拜有什么</small></span>'+swi('sWk',N.weekly)+'</div>'+
+        '<div class="ssub'+(N.weekly?'':' off')+'"><div class="sline"><span>礼拜几</span><select class="tin" id="sWkD">'+[...'日一二三四五六'].map((c,i)=>'<option value="'+i+'"'+(+N.weeklyDay===i?' selected':'')+'>礼拜'+c+'</option>').join('')+'</select></div><div class="sline"><span>时间</span>'+timeIn('sWkT',N.weeklyAt)+'</div></div></div>'+
+      (pushState==='on'?'':'<div class="tip">⚠️ 推送通知还没开，这些都不会推送。<button data-go="push" style="color:var(--acc);font-weight:700">去开 ›</button></div>');
+  },
+  cals(){return '<div id="cBox"></div>'},
+  gcal(){return '<div id="gBox"></div>'},
+  look(){
+    let v=null;try{v=localStorage.getItem('mm-theme')}catch(e){}
+    const opt=(k,icon,t,sub)=>'<button class="srow'+((v||'')===k?' sel':'')+'" data-th="'+k+'"><span class="sic" style="background:var(--card2);color:var(--ink)">'+icon+'</span><span class="stx"><b>'+t+'</b><small>'+sub+'</small></span><span class="chev">'+((v||'')===k?'✓':'')+'</span></button>';
+    return '<div class="slist">'+opt('','📱','跟手机','手机换深色，这里就跟着换')+opt('light','☀️','浅色','')+opt('dark','🌙','深色','')+'</div><div class="hint" style="margin:10px 4px">跟总入口、钱簿、事后诸葛亮共用这个设定。</div>';
+  },
+  backup(){
+    return '<div class="scard"><div class="stitle">💾 下载备份</div><div class="hint" style="margin-bottom:10px">所有待办、记事、清单、设定存成一个 .json 档。资料本来就在 Supabase，这个是多一层保险。</div><button class="btn wide" id="bExp">下载备份</button></div>'+
+      '<div class="scard"><div class="stitle">📥 导入备份</div><div class="hint" style="margin-bottom:10px">选之前下载的 .json，会加回来（同一件会被盖掉，不会重复）。</div><label class="btn ghost wide" style="display:block;text-align:center">选备份档<input type="file" id="bImp" accept=".json,application/json" hidden></label></div>';
+  }
+};
+const SB_={
+  home(b){const g=b.querySelector('#sGuide');if(g)g.onclick=()=>pushGuide()},
+  account(b){
+    b.querySelector('#aSync').onclick=async()=>{toast('同步中…');await fullSync();settings('account',true)};
+    const o=b.querySelector('#aOut');if(o)o.onclick=async()=>{if(!confirm('登出？书斋也会一起登出（共用同一个登入）。这台设备上还没上传的改动会不见。'))return;try{await SB.auth.signOut()}catch(e){}LS.del(KEY);location.reload()};
+    const i=b.querySelector('#aIn');if(i)i.onclick=()=>{closeSheet();showAuth(CFG.url&&CFG.key?'login':'setup')};
+  },
+  push(b){renderPush(b.querySelector('#nBox'))},
+  leads(b){
+    const multi=(id,key,hId,noteMode,allowEmpty)=>{const g=b.querySelector('#'+id);g.onclick=e=>{const x=e.target.closest('button');if(!x)return;const v=+x.dataset.v;let L=getN()[key].slice();L=L.includes(v)?L.filter(y=>y!==v):[...L,v];if(!L.length&&!allowEmpty){toast('至少留一个，不想被叫就去那件里选「不提醒」');return}setN({[key]:L});g.querySelectorAll('button').forEach(y=>y.classList.toggle('on',L.includes(+y.dataset.v)));b.querySelector('#'+hId).textContent='现在：'+leadsText(L,noteMode)}};
+    multi('lLead','leads','lLeadH');multi('lNote','noteLeads','lNoteH',1,true);multi('lCal','calLeads','lCalH',0,true);
+    const off=b.querySelector('#lCalOff');off.onclick=()=>{setN({calLeads:[]});settings('leads',true)};
+  },
+  summary(b){
+    const tg=(id,key)=>{const c=b.querySelector('#'+id);c.onchange=()=>{setN({[key]:c.checked});c.closest('.scard').querySelector('.ssub').classList.toggle('off',!c.checked)}};
+    tg('sAm','morning');tg('sPm','evening');tg('sWk','weekly');
+    [['sAmT','morningAt'],['sPmT','eveningAt'],['sWkT','weeklyAt']].forEach(([id,k])=>{const c=b.querySelector('#'+id);c.onchange=()=>{if(c.value)setN({[k]:c.value})}});
+    b.querySelector('#sWkD').onchange=e=>setN({weeklyDay:+e.target.value});
+    const ah=b.querySelector('#sAhead');ah.onclick=e=>{const x=e.target.closest('button');if(!x)return;setN({ahead:+x.dataset.v});ah.querySelectorAll('button').forEach(y=>y.classList.toggle('on',y===x))};
+  },
+  cals(b){renderCal(b.querySelector('#cBox'))},
+  gcal(b){renderG(b.querySelector('#gBox'))},
+  look(b){b.querySelectorAll('[data-th]').forEach(x=>x.onclick=()=>{try{x.dataset.th?localStorage.setItem('mm-theme',x.dataset.th):localStorage.removeItem('mm-theme')}catch(e){}applyTheme();settings('look',true)})},
+  backup(b){
+    b.querySelector('#bExp').onclick=()=>{const blob=new Blob([JSON.stringify({app:'bietuole',v:1,at:new Date().toISOString(),items:S.items},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='别拖了备份-'+TODAY()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('下载了')};
+    b.querySelector('#bImp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(j.app!=='bietuole'||!j.items)throw new Error('这不是「别拖了」的备份档');let n=0;Object.values(j.items).forEach(o=>{if(o&&o.id&&(o.type==='task'||o.type==='list')){put(o);n++}});render();toast('导入了 '+n+' 项')}catch(x){toast('导入失败：'+x.message)}};
+  }
+};
+$('#setBtn').onclick=()=>settings('home');
+$('#syncChip').onclick=()=>{if(SY.state==='login')showAuth(CFG.url&&CFG.key?'login':'setup');else settings('account')};
 
 let toastT=null;
 function toast(msg,btn,fn){
@@ -911,34 +1044,27 @@ async function pushOff(){
   setN({on:false});
 }
 async function renderPush(box){
-  if(!box)return;box.innerHTML='<div class="hint">检查中…</div>';await pushCheck();const N=getN();
-  const tsel=(id,v)=>'<input type="time" id="'+id+'" value="'+esc(v)+'" style="width:auto;padding:6px 10px">';
-  const tog=(id,on,label,extra)=>'<div class="row" style="justify-content:space-between;padding:9px 0;border-top:1px solid var(--line)"><label style="display:flex;gap:10px;align-items:center;font-weight:600;color:var(--ink)"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+' style="width:20px;height:20px;accent-color:var(--acc)">'+label+'</label>'+(extra||'')+'</div>';
+  if(!box)return;box.innerHTML='<div class="hint">检查中…</div>';await pushCheck();
+  const big=(icon,t,sub,cls)=>'<div class="scard sbig'+(cls?' '+cls:'')+'"><span class="bigic">'+icon+'</span><b>'+t+'</b><div class="hint">'+sub+'</div></div>';
   let h='';
-  if(pushState==='nosupport')h='<div class="tip">这个浏览器不能收推送。Android 用 Chrome 或 Samsung Internet 装的 app；iPhone/iPad 要先「加入主画面」，从主画面打开。</div>';
-  else if(pushState==='denied')h='<div class="err-box">你之前按了「不允许」。去浏览器设定 → 网站权限 → 通知，把 rr-9931.github.io 改成允许，再回来这里。</div>';
-  else if(pushState!=='on')h='<button class="btn wide" id="nOn">🔔 开启通知</button><div id="nStep" class="hint" style="margin-top:8px"></div><button class="hint" id="nGuide" style="color:var(--acc);font-weight:600;margin-top:4px">第一次用？Supabase 要先设定几步 →</button>';
-  else h='<div class="row" style="margin-bottom:6px"><span class="ok-msg" style="font-weight:700;flex:1">🔔 通知开着</span><button class="btn ghost" id="nTest" style="padding:8px 12px">发测试通知</button><button class="btn ghost" id="nOff" style="padding:8px 12px">关掉</button></div><div id="nStep" class="hint"></div>'+
-    '<div style="margin-top:6px"><div class="hint" style="font-weight:700;margin-bottom:6px">待办默认提醒（可以选好几个）</div><div class="seg" id="nLead">'+LEADS.map(([v,l])=>'<button data-v="'+v+'" class="'+(N.leads.includes(v)?'on':'')+'">'+(v?'提前'+l:'准时')+'</button>').join('')+'</div></div>'+
-    '<div style="margin-top:10px">'+tog('nAm',N.morning,'☀️ 早上汇总',tsel('nAmT',N.morningAt))+
-      '<div class="row" style="gap:8px;padding:0 0 10px 30px;flex-wrap:wrap"><span class="hint">汇总看</span><div class="seg" id="nAhead">'+[[0,'只看今天'],[1,'+明天'],[2,'+后天'],[6,'一个礼拜']].map(([v,l])=>'<button data-v="'+v+'" class="'+(+N.ahead===v?'on':'')+'">'+l+'</button>').join('')+'</div></div>'+
-      tog('nPm',N.evening,'🌙 晚上催',tsel('nPmT',N.eveningAt))+'</div>'+
-    '<div style="margin-top:0">'+tog('nWk',N.weekly,'📊 每周回顾','<span class="row" style="gap:6px"><select id="nWkD" style="width:auto;padding:6px 8px">'+[...'日一二三四五六'].map((c,i)=>'<option value="'+i+'"'+(+N.weeklyDay===i?' selected':'')+'>礼拜'+c+'</option>').join('')+'</select>'+tsel('nWkT',N.weeklyAt)+'</span>')+'</div>'+
-    '<div style="margin-top:10px"><div class="hint" style="font-weight:700;margin-bottom:6px">📌 记事默认提醒（生日这种，没时间的在早上汇总时间叫）</div><div class="seg" id="nNote">'+LEADS.filter(x=>x[0]===0||x[0]>=1440).map(([v,l])=>'<button data-v="'+v+'" class="'+(N.noteLeads.includes(v)?'on':'')+'">'+(v?'提前'+l:'当天')+'</button>').join('')+'</div></div>';
+  if(pushState==='nosupport')h=big('🚫','这个浏览器收不到推送','Android：用 Chrome 或 Samsung Internet「加到主画面」后，从主画面打开。<br>iPhone / iPad：Safari → 分享 →「加入主画面」，从主画面打开。');
+  else if(pushState==='denied')h=big('🙅','你之前按了「不允许」','去浏览器设定 → 网站权限 → 通知，把 <b>rr-9931.github.io</b> 改成允许，再回来这里。','bad');
+  else if(pushState!=='on')h=big('🔕','通知还没开','开了之后：到点提醒、早上汇总、晚上催、每周回顾都会推送到这台设备。')+
+    '<button class="btn wide" id="nOn">🔔 开启通知</button><div id="nStep" class="hint" style="margin-top:10px"></div>'+
+    '<div class="tip" style="margin-top:14px">第一次用？Supabase 那边要先设定好。<button id="nGuide" style="color:var(--acc);font-weight:700">看设定指南 ›</button></div>';
+  else h=big('🔔','通知开着','这台设备会收到提醒。每台手机 / iPad 要各自开一次。','ok')+
+    '<div class="slist"><button class="srow" id="nTest"><span class="sic" style="background:#2F6BE0">📨</span><span class="stx"><b>发一个测试通知</b><small>确认手机真的收得到</small></span><span class="chev">›</span></button>'+
+    '<button class="srow" data-go="leads"><span class="sic" style="background:#B26A00">⏰</span><span class="stx"><b>默认提醒</b><small>提前多久叫你</small></span><span class="chev">›</span></button>'+
+    '<button class="srow" data-go="summary"><span class="sic" style="background:#1E8A52">📰</span><span class="stx"><b>汇总与回顾</b><small>早上、晚上、每周</small></span><span class="chev">›</span></button></div>'+
+    '<div id="nStep" class="hint" style="margin:10px 4px"></div>'+
+    '<div class="sdanger"><button class="btn danger wide" id="nOff">关掉这台设备的通知</button></div>';
   box.innerHTML=h;
+  box.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>settings(b.dataset.go));
   const st=box.querySelector('#nStep'),say=(t,bad)=>{if(st){st.innerHTML=bad?'<div class="err-box">'+esc(t)+'</div>':esc(t)}};
   const on=box.querySelector('#nOn');if(on)on.onclick=async()=>{on.disabled=true;try{await pushOn(say);toast('通知开好了，等下应该会收到测试通知');renderPush(box)}catch(e){say(pushErr(e),1);on.disabled=false}};
-  const g=box.querySelector('#nGuide');if(g)g.onclick=()=>{closeSheet();pushGuide()};
-  const ts=box.querySelector('#nTest');if(ts)ts.onclick=async()=>{ts.disabled=true;say('发送中…');try{const n=await pushTest();say('发了，'+n+' 部设备应该收到')}catch(e){say(pushErr(e),1)}ts.disabled=false};
-  const of=box.querySelector('#nOff');if(of)of.onclick=async()=>{await pushOff();toast('通知关了。没人催你了，自己看着办');renderPush(box)};
-  const ld=box.querySelector('#nLead');if(ld)ld.onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;let L=getN().leads.slice();L=L.includes(v)?L.filter(x=>x!==v):[...L,v];if(!L.length){toast('至少留一个，不想被叫就去每件里选「不提醒」');return}setN({leads:L});ld.querySelectorAll('button').forEach(x=>x.classList.toggle('on',L.includes(+x.dataset.v)))};
-  const nn=box.querySelector('#nNote');if(nn)nn.onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;let L=getN().noteLeads.slice();L=L.includes(v)?L.filter(x=>x!==v):[...L,v];setN({noteLeads:L});nn.querySelectorAll('button').forEach(x=>x.classList.toggle('on',L.includes(+x.dataset.v)))};
-  const ah=box.querySelector('#nAhead');if(ah)ah.onclick=e=>{const b=e.target.closest('button');if(!b)return;setN({ahead:+b.dataset.v});ah.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
-  [['nWk','weekly']].forEach(([id,k])=>{const c=box.querySelector('#'+id);if(c)c.onchange=()=>setN({[k]:c.checked})});
-  {const c=box.querySelector('#nWkD');if(c)c.onchange=()=>setN({weeklyDay:+c.value})}
-  {const c=box.querySelector('#nWkT');if(c)c.onchange=()=>{if(c.value)setN({weeklyAt:c.value})}}
-  [['nAm','morning'],['nPm','evening']].forEach(([id,k])=>{const c=box.querySelector('#'+id);if(c)c.onchange=()=>setN({[k]:c.checked})});
-  [['nAmT','morningAt'],['nPmT','eveningAt']].forEach(([id,k])=>{const c=box.querySelector('#'+id);if(c)c.onchange=()=>{if(c.value)setN({[k]:c.value})}});
+  const g=box.querySelector('#nGuide');if(g)g.onclick=()=>pushGuide();
+  const ts=box.querySelector('#nTest');if(ts)ts.onclick=async()=>{ts.disabled=true;say('发送中…');try{const n=await pushTest();say('发了，'+n+' 部设备应该收到 ✓')}catch(e){say(pushErr(e),1)}ts.disabled=false};
+  const of=box.querySelector('#nOff');if(of)of.onclick=async()=>{if(!confirm('关掉这台设备的通知？'))return;await pushOff();toast('通知关了。没人催你了，自己看着办');renderPush(box)};
 }
 function pushGuide(){
   const files={};
@@ -1064,21 +1190,22 @@ async function calRefresh(say){
   return j;
 }
 function renderCal(box){
-  if(!box)return;const N=getN(),c=S.items.calcache,errs=(c&&c.errors)||[];
-  let h='';
+  if(!box)return;const N=getN(),c=S.items.calcache,errs=(c&&c.errors)||[],G=getN().gcal||{};
+  let h='<div class="hint" style="margin:0 4px 12px">读进来的行程会出现在「今天」和「日历」，也会推送提醒（提前多久在「默认提醒」改）。只读，不会改你的日历。</div>';
   if(N.cals.length){
-    h+=N.cals.map((x,i)=>{const e=errs.find(r=>r.i===i);return '<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span style="width:12px;height:12px;border-radius:4px;flex:none;background:'+CALC[i%CALC.length]+'"></span><div style="flex:1;min-width:0"><div style="font-weight:600">'+esc(x.name||'日历 '+(i+1))+'</div><div class="hint" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(e?'<span style="color:var(--red)">⚠️ '+esc(e.error)+'</span>':esc(x.url.replace(/^https?:\/\//,'').slice(0,46))+'…')+'</div></div><button class="btn ghost" data-cdel="'+i+'" style="padding:6px 10px">删</button></div>'+
-      '<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:0 0 8px 22px;color:var(--ink)"><input type="checkbox" data-ctog="'+i+'"'+(x.toG?' checked':'')+' style="width:18px;height:18px;accent-color:var(--acc)">也写进 Google 日历（给桌面 widget 看）'+(/calendar\.google\.com/.test(x.url)?' <span style="color:var(--amber);font-weight:600">⚠️ 这本来就是 Google 的，开了会重复</span>':'')+'</label>'}).join('');
-    if(N.cals.some(x=>x.toG)&&!(getN().gcal||{}).url)h+='<div class="tip">要先设好下面的「📅 写进 Google 日历」，勾了才会生效。</div>';
+    h+=N.cals.map((x,i)=>{const e=errs.find(r=>r.i===i),isG=/calendar\.google\.com/.test(x.url);
+      return '<div class="scard"><div class="row" style="gap:10px"><span style="width:14px;height:14px;border-radius:5px;flex:none;background:'+CALC[i%CALC.length]+'"></span><div style="flex:1;min-width:0"><b>'+esc(x.name||'日历 '+(i+1))+'</b><div class="hint" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(isG?'Google 日历':esc(x.url.replace(/^https?:\/\//,'').split('/')[0]))+'</div></div><button class="sx" data-cdel="'+i+'" aria-label="删除">删除</button></div>'+
+        (e?'<div class="err-box">⚠️ '+esc(e.error)+'</div>':'')+
+        '<div class="stog" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"><span class="stx"><b style="font-size:14px">也写进 Google 日历</b><small>'+(isG?'<span style="color:var(--amber)">⚠️ 这本来就是 Google 的，开了会重复</span>':'给桌面 widget 看')+'</small></span>'+swi('ct'+i,!!x.toG,' data-ctog="'+i+'"')+'</div></div>'}).join('');
+    if(N.cals.some(x=>x.toG)&&!G.url)h+='<div class="tip">要先设好「写进 Google 日历」，上面的开关才会生效。<button data-go="gcal" style="color:var(--acc);font-weight:700">去设 ›</button></div>';
     const n=c&&c.events?c.events.length:0;
-    h+='<div class="hint" style="margin:6px 0">'+(c&&c.at?'未来 60 天 '+n+' 个行程 · '+new Date(c.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 更新（每 15 分钟自动更新）':'还没读到，按「立即更新」')+'</div>';
-    h+='<div class="row" style="flex-wrap:wrap"><button class="btn ghost" id="cNow">立即更新</button><label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600"><input type="checkbox" id="cShow"'+(N.calShow!==false?' checked':'')+' style="width:18px;height:18px;accent-color:var(--acc)">在今天 / 即将显示</label></div>';
-    h+='<div class="hint" style="font-weight:700;margin:12px 0 6px">行程提醒（可以选好几个，要开通知才会推送）</div><div class="seg" id="cLead">'+LEADS.filter(x=>x[0]<=1440).map(([v,l])=>'<button data-v="'+v+'" class="'+(N.calLeads.includes(v)?'on':'')+'">'+(v?'提前'+l:'准时')+'</button>').join('')+'<button data-v="-1" class="'+(!N.calLeads.length?'on':'')+'">不提醒</button></div>';
+    h+='<div class="scard"><div class="stog"><span class="stx"><b>在「今天」和「日历」显示</b><small>'+(c&&c.at?n+' 个行程 · '+new Date(c.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 更新，每 15 分钟自动更新':'还没读到')+'</small></span>'+swi('cShow',N.calShow!==false)+'</div><button class="btn ghost wide" id="cNow" style="margin-top:10px">立即更新</button></div>';
   }
-  h+='<details style="margin-top:10px"'+(N.cals.length?'':' open')+'><summary style="font-weight:700;color:var(--acc);cursor:pointer">＋ 加一个日历</summary>'+
-    '<div class="tip">怎么拿网址：电脑开 calendar.google.com（手机要用浏览器的「电脑版网站」）→ 左边日历名字旁的 ⋮ → <b>设置和共享</b> → 拉到最下面「集成日历」→ 复制 <b>iCal 格式的私人网址</b>（basic.ics 结尾那条，不是公开的那条）。<br>想看好几个日历（工作、IoT 课…）就每个都加一次。</div>'+
-    '<div class="field"><input type="url" id="cUrl" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"></div><div class="field"><input type="text" id="cName" placeholder="名字（可以不填），例如：我的日历"></div><button class="btn" id="cAdd">加进去</button></details><div id="cMsg" class="hint" style="margin-top:8px"></div>';
+  h+='<div class="scard"><details'+(N.cals.length?'':' open')+'><summary class="stitle" style="cursor:pointer;color:var(--acc);margin:0">＋ 加一个日历</summary>'+
+    '<div class="tip">怎么拿网址：电脑开 calendar.google.com（手机用浏览器的「电脑版网站」）→ 左边日历名字旁的 ⋮ → <b>设置和共享</b> → 拉到最下面「集成日历」→ 复制 <b>iCal 格式的私人网址</b>（basic.ics 结尾那条）。<br>IoT 课程这种非 Google 的 .ics 网址也可以。</div>'+
+    '<div class="field"><input type="url" id="cUrl" placeholder="https://…/basic.ics"></div><div class="field"><input type="text" id="cName" placeholder="名字（可以不填），例如：IoT 课程"></div><button class="btn wide" id="cAdd">加进去</button></details></div><div id="cMsg" class="hint" style="margin:4px"></div>';
   box.innerHTML=h;
+  box.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>settings(b.dataset.go));
   const msg=(t,bad)=>{const m=box.querySelector('#cMsg');m.innerHTML=bad?'<div class="err-box">'+esc(t)+'</div>':esc(t)};
   const run=async()=>{try{const j=await calRefresh(msg);const t=j.errors&&j.errors.length?'有 '+j.errors.length+' 个日历读不到，看红字':'读到 '+j.n+' 个行程 ✓';msg(t);setTimeout(()=>{renderCal(box);render();toast(t)},900)}catch(e){msg(e.message||String(e),1)}};
   const add=box.querySelector('#cAdd');add.onclick=async()=>{
@@ -1091,7 +1218,6 @@ function renderCal(box){
   box.querySelectorAll('[data-ctog]').forEach(c=>c.onchange=()=>{const i=+c.dataset.ctog,x=getN().cals[i];if(c.checked&&/calendar\.google\.com/.test(x.url)&&!confirm('这个日历本来就在你的 Google 里，再写一份会在 widget 上重复出现。确定要开？')){c.checked=false;return}setN({cals:getN().cals.map((y,k)=>k===i?{...y,toG:c.checked}:y)});toast(c.checked?'好，下次同步会把它写进 Google（几秒到一分钟）':'好，之后会从 Google 拿掉');renderCal(box)});
   const now=box.querySelector('#cNow');if(now)now.onclick=run;
   const sh=box.querySelector('#cShow');if(sh)sh.onchange=()=>{setN({calShow:sh.checked});render()};
-  const cl=box.querySelector('#cLead');if(cl)cl.onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;let L=getN().calLeads.slice();if(v<0)L=[];else L=L.includes(v)?L.filter(x=>x!==v):[...L,v];setN({calLeads:L});cl.querySelectorAll('button').forEach(x=>{const xv=+x.dataset.v;x.classList.toggle('on',xv<0?!L.length:L.includes(xv))})};
 }
 
 /* ================= photo → to-dos ================= */
@@ -1181,19 +1307,18 @@ function renderG(box){
   if(!box)return;const G=gCfg(),st=S.items.gcalstate;
   const style=G.done||'check';
   let h='';
-  if(G.url){
-    h+='<div class="row" style="margin-bottom:6px"><span style="flex:1;font-weight:700" class="'+(st&&st.err?'':'ok-msg')+'">'+(st&&st.err?'⚠️ 同步出错':'✓ 已连接')+'</span><button class="btn ghost" id="gNow" style="padding:8px 12px">现在同步</button></div>';
-    if(st&&st.err)h+='<div class="err-box">'+esc(st.err)+'</div>';
-    else if(st&&st.at)h+='<div class="hint">'+new Date(st.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 检查过'+(st.left?' · 还有 '+st.left+' 件排队中（每分钟写一批）':'')+(st.errs?' · '+st.errs+' 件写不进去':'')+'</div>';
-    h+='<div class="hint" style="font-weight:700;margin:12px 0 6px">打勾之后在日历上</div><div class="seg" id="gDone"><button data-v="check" class="'+(style==='check'?'on':'')+'">✓ 加勾 + 变灰</button><button data-v="strike" class="'+(style==='strike'?'on':'')+'">删除线 + 变灰</button><button data-v="delete" class="'+(style==='delete'?'on':'')+'">直接拿掉</button></div>'+
-      '<div class="hint" style="margin-top:6px">删除线是用特殊字符做的，英文好看，中文可能歪歪的，试了不喜欢就换回来。</div>'+
-      '<div class="hint" style="font-weight:700;margin:14px 0 4px">在 Google 日历的颜色 <i class="info" data-tip="「跟日历」= 不指定，用你在 Google 日历给「别拖了」这个日历设的颜色。<br>Samsung 日历的小工具有时只显示日历本身的颜色，如果改了没变，就全部选「跟日历」，然后去日历 app 改「别拖了」的颜色。">i</i></div>'+
-      [['task','待办'],['urgent','🔥 超急'],['note','📌 记事'],['done','✓ 打勾后'],['ext','📆 转写的']].map(([k,l])=>{const cur=gColors()[k];return '<div class="row" style="gap:6px;padding:6px 0;flex-wrap:wrap"><span style="width:64px;font-size:14px;font-weight:600">'+l+'</span><button class="gsw'+(!cur?' on':'')+'" data-gk="'+k+'" data-gv="" style="width:auto;padding:0 8px;font-size:12px;background:var(--card2);color:var(--ink)">跟日历</button>'+GCOL.map(([v,c,n])=>'<button class="gsw'+(cur===v?' on':'')+'" data-gk="'+k+'" data-gv="'+v+'" title="'+n+'" aria-label="'+n+'" style="background:'+c+'"></button>').join('')+'</div>'}).join('')+
-      '<div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn ghost" id="gRe" style="padding:8px 12px">全部重新写一次</button><button class="btn ghost" id="gOff" style="padding:8px 12px">停止写入</button><button class="hint" id="gHow" style="color:var(--acc);font-weight:600">设定步骤</button></div>';
+  if(!G.url){
+    h='<div class="scard sbig"><span class="bigic">📅</span><b>还没接上 Google 日历</b><div class="hint">接上之后，别拖了的待办和记事会写进你 Google 里一个叫「别拖了」的日历，手机自带的日历月视图 widget 就看得到。<br>只写别拖了自己的东西，你原本的日历不会碰、也不会重复。</div></div><button class="btn wide" id="gHow">开始设定（大约 3 分钟）</button>';
   }else{
-    h+='<button class="btn wide" id="gHow">开始设定（大约 3 分钟）</button>';
+    const bad=st&&st.err;
+    h+='<div class="scard sbig '+(bad?'bad':'ok')+'"><span class="bigic">'+(bad?'⚠️':'✅')+'</span><b>'+(bad?'同步出错':'已连接')+'</b><div class="hint">'+(bad?esc(st.err):st&&st.at?new Date(st.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 检查过'+(st.left?' · 还有 '+st.left+' 件排队中（每分钟写一批）':'')+(st.errs?' · '+st.errs+' 件写不进去':'')+'<br>改了东西几秒后就会写进去':'改了东西几秒后就会写进去')+'</div><button class="btn '+(bad?'':'ghost')+'" id="gNow" style="margin-top:12px">现在同步</button></div>';
+    h+='<div class="scard"><div class="stitle">打勾之后在日历上</div><div class="seg" id="gDone"><button data-v="check" class="'+(style==='check'?'on':'')+'">✓ 加勾 + 变灰</button><button data-v="strike" class="'+(style==='strike'?'on':'')+'">删除线 + 变灰</button><button data-v="delete" class="'+(style==='delete'?'on':'')+'">直接拿掉</button></div><div class="hint" style="margin-top:8px">删除线是用特殊字符做的，中文可能歪歪的。</div></div>';
+    h+='<div class="scard"><details><summary class="stitle" style="cursor:pointer;margin:0">🎨 颜色 <span class="hint" style="font-weight:400">（点开改）</span></summary><div class="hint" style="margin:8px 0">「跟日历」= 用你在 Google 给「别拖了」日历设的颜色。Samsung 日历的 widget 有时只认日历颜色，改了没变就全部选「跟日历」。</div>'+
+      [['task','待办'],['urgent','🔥 超急'],['note','📌 记事'],['done','✓ 打勾后'],['ext','📆 转写的']].map(([k,l])=>{const cur=gColors()[k];return '<div style="padding:8px 0;border-top:1px solid var(--line)"><div style="font-size:14px;font-weight:600;margin-bottom:6px">'+l+'</div><div class="row" style="gap:6px;flex-wrap:wrap"><button class="gsw'+(!cur?' on':'')+'" data-gk="'+k+'" data-gv="" style="width:auto;padding:0 8px;font-size:12px;background:var(--card2);color:var(--ink)">跟日历</button>'+GCOL.map(([v,c,n])=>'<button class="gsw'+(cur===v?' on':'')+'" data-gk="'+k+'" data-gv="'+v+'" title="'+n+'" aria-label="'+n+'" style="background:'+c+'"></button>').join('')+'</div></div>'}).join('')+'</details></div>';
+    h+='<div class="slist"><button class="srow" data-go="cals"><span class="sic" style="background:#7C6CF2">📆</span><span class="stx"><b>转写其他日历</b><small>例如 IoT 课表，在「看哪些日历」里开</small></span><span class="chev">›</span></button><button class="srow" id="gHow"><span class="sic" style="background:#4a5263">📖</span><span class="stx"><b>设定步骤</b><small>重新复制 Apps Script 代码</small></span><span class="chev">›</span></button></div>';
+    h+='<div class="sdanger"><button class="btn ghost wide" id="gRe">全部重新写一次</button><button class="btn danger wide" id="gOff" style="margin-top:8px">停止写入 Google</button></div>';
   }
-  h+='<div id="gMsg2" class="hint" style="margin-top:8px"></div>';
+  h+='<div id="gMsg2" class="hint" style="margin:8px 4px"></div>';
   box.innerHTML=h;
   const msg=(t,bad)=>{const m=box.querySelector('#gMsg2');m.innerHTML=bad?'<div class="err-box">'+esc(t)+'</div>':esc(t)};
   const run=async(wipe)=>{msg(wipe?'清空再全部重写中…（东西多的话要一两分钟）':'同步中…');try{await push();const j=await fnCall('gsync',{wipe},120000);msg(j.skipped?'还没设好':'写了 '+j.sent+' 件'+(j.left?'，还有 '+j.left+' 件之后每分钟慢慢写':'')+(j.errors&&j.errors.length?'，'+j.errors.length+' 件失败：'+j.errors[0].error:'')+' ✓');setTimeout(()=>{fullSync();setTimeout(()=>renderG(box),900)},400)}catch(e){msg(e.message||String(e),1)}};
@@ -1202,7 +1327,8 @@ function renderG(box){
   const off=box.querySelector('#gOff');if(off)off.onclick=()=>{if(!confirm('停止写进 Google 日历？已经写进去的不会自动删，要删的话去 Google 日历把「别拖了」日历删掉。'))return;setN({gcal:{...gCfg(),url:''}});renderG(box)};
   box.querySelectorAll('.gsw').forEach(b=>b.onclick=()=>{const k=b.dataset.gk,v=b.dataset.gv;setN({gcal:{...gCfg(),colors:{...gColors(),[k]:v}}});box.querySelectorAll('.gsw[data-gk="'+k+'"]').forEach(x=>x.classList.toggle('on',x===b));clearTimeout(gT);gT=setTimeout(()=>run(false),1500)});
   const dn=box.querySelector('#gDone');if(dn)dn.onclick=e=>{const b=e.target.closest('button');if(!b)return;setN({gcal:{...gCfg(),done:b.dataset.v}});dn.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));run(false)};
-  box.querySelector('#gHow').onclick=()=>{closeSheet();gGuide()};
+  box.querySelectorAll('#gHow').forEach(x=>x.onclick=()=>gGuide());
+  box.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>settings(b.dataset.go));
 }
 const GCAL_GS="// 别拖了 → Google 日历（Google Apps Script）\n// 用法：script.google.com → 新项目 → 全部贴上 → 部署 → 新部署 → 类型选「网页应用」\n//       执行身份：我；谁可以访问：任何人 → 部署 → 授权 → 复制网页应用网址，贴回别拖了。\n// 这个程序只会动一个叫「别拖了」的日历，你其他日历完全不碰。\nconst SECRET = '__SECRET__';\nconst CAL_NAME = '别拖了';\n\nfunction doGet() {\n  return out_({ ok: true, app: 'bietuole-gcal', calendar: CAL_NAME, msg: '别拖了 Google 日历连接正常' });\n}\n\nfunction doPost(e) {\n  const lock = LockService.getScriptLock();\n  lock.waitLock(25000);\n  try {\n    const b = JSON.parse((e && e.postData && e.postData.contents) || '{}');\n    if (b.secret !== SECRET) return out_({ ok: false, error: 'secret' });\n    const P = PropertiesService.getScriptProperties();\n    if (b.wipe) {\n      const id = P.getProperty('cal');\n      if (id) { try { CalendarApp.getCalendarById(id).deleteCalendar(); } catch (err) {} }\n      P.deleteAllProperties();\n    }\n    const cal = cal_(P);\n    const res = { ok: true, done: [], errors: [] };\n    const t0 = Date.now();\n    for (const op of (b.ops || [])) {\n      if (Date.now() - t0 > 240000) break;          // 留时间给下一轮\n      try {\n        removeOld_(cal, P, op.id);\n        if (op.op === 'upsert') {\n          const ev = create_(cal, op);\n          P.setProperty('e:' + op.id, (op.rep ? 's|' : 'e|') + ev.getId());\n        }\n        res.done.push(op.id);\n      } catch (err) {\n        res.errors.push({ id: op.id, error: String(err && err.message || err) });\n      }\n    }\n    return out_(res);\n  } catch (err) {\n    return out_({ ok: false, error: String(err && err.message || err) });\n  } finally {\n    lock.releaseLock();\n  }\n}\n\nfunction cal_(P) {\n  const id = P.getProperty('cal');\n  if (id) { try { const c = CalendarApp.getCalendarById(id); if (c) return c; } catch (err) {} }\n  const c = CalendarApp.getCalendarsByName(CAL_NAME)[0] || CalendarApp.createCalendar(CAL_NAME, { color: CalendarApp.Color.BLUE, timeZone: 'Asia/Kuala_Lumpur' });\n  P.setProperty('cal', c.getId());\n  return c;\n}\n\nfunction removeOld_(cal, P, id) {\n  const v = P.getProperty('e:' + id);\n  if (!v) return;\n  const [kind, eid] = [v.slice(0, 1), v.slice(2)];\n  try {\n    if (kind === 's') { const s = cal.getEventSeriesById(eid); if (s) s.deleteEventSeries(); }\n    else { const ev = cal.getEventById(eid); if (ev) ev.deleteEvent(); }\n  } catch (err) {}\n  P.deleteProperty('e:' + id);\n}\n\nfunction create_(cal, op) {\n  const opts = { description: op.desc || '' };\n  const d = op.date.split('-').map(Number);\n  const day = new Date(d[0], d[1] - 1, d[2]);\n  let ev;\n  if (op.rep) {\n    const r = CalendarApp.newRecurrence();\n    if (op.rep === 'day') r.addDailyRule();\n    else if (op.rep === 'weekday') r.addWeeklyRule().onlyOnWeekdays([CalendarApp.Weekday.MONDAY, CalendarApp.Weekday.TUESDAY, CalendarApp.Weekday.WEDNESDAY, CalendarApp.Weekday.THURSDAY, CalendarApp.Weekday.FRIDAY]);\n    else if (op.rep === 'week') r.addWeeklyRule();\n    else if (op.rep === 'month') r.addMonthlyRule();\n    else r.addYearlyRule();\n    ev = op.start ? cal.createEventSeries(op.title, new Date(op.start), new Date(op.end), r, opts)\n                  : cal.createAllDayEventSeries(op.title, day, r, opts);\n  } else {\n    if (op.start) ev = cal.createEvent(op.title, new Date(op.start), new Date(op.end), opts);\n    else if (op.endDate) { const e2 = op.endDate.split('-').map(Number); ev = cal.createAllDayEvent(op.title, day, new Date(e2[0], e2[1] - 1, e2[2]), opts); }\n    else ev = cal.createAllDayEvent(op.title, day, opts);\n  }\n  if (op.color) { try { ev.setColor(String(op.color)); } catch (err) {} }\n  return ev;\n}\n\nfunction out_(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\n";
 function gGuide(){
