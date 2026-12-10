@@ -1,7 +1,7 @@
 /* 别拖了 service worker：没网也能打开。
    只清自己前缀（todo-）的缓存，不会删到书斋、钱簿的离线文件。改了清单就加 VERSION。 */
-const VERSION = 'todo-v4';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const VERSION = 'todo-v5';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './sc-add.png', './sc-photo.png', './sc-today.png', './sc-cal.png'];
 const LIBS = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.5/dist/umd/supabase.js'];
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -13,14 +13,28 @@ self.addEventListener('install', e => {
 });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('todo-') && k !== VERSION) await caches.delete(k);
+    for (const k of await caches.keys()) if (k.startsWith('todo-') && k !== VERSION && k !== 'todo-share') await caches.delete(k);
     await self.clients.claim();
   })());
 });
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // 别的 app「分享 → 别拖了」：先存起来，再打开 app
+  if (req.method === 'POST' && url.pathname.endsWith('/share-target')) {
+    e.respondWith((async () => {
+      try {
+        const fd = await req.formData(), c = await caches.open('todo-share');
+        const f = fd.get('image');
+        const hasImg = !!(f && typeof f === 'object' && f.size);
+        if (hasImg) await c.put('./__share/img', new Response(f, { headers: { 'Content-Type': f.type || 'image/jpeg' } }));
+        await c.put('./__share/meta', new Response(JSON.stringify({ title: fd.get('title') || '', text: fd.get('text') || '', url: fd.get('url') || '', hasImg, at: Date.now() })));
+      } catch (err) {}
+      return Response.redirect(new URL('./?share=1', self.registration.scope).href, 303);
+    })());
+    return;
+  }
+  if (req.method !== 'GET') return;
   if (url.hostname.endsWith('supabase.co')) return;
   const sameOrigin = url.origin === self.location.origin;
   const scope = new URL(self.registration.scope).pathname;

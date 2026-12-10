@@ -279,7 +279,7 @@ function save(){clearTimeout(saveT);saveT=setTimeout(()=>LS.set(KEY,S),60)}
 function saveNow(){clearTimeout(saveT);LS.set(KEY,S)}
 const tasks=()=>Object.values(S.items).filter(x=>x.type==='task');
 const lists=()=>Object.values(S.items).filter(x=>x.type==='list').sort((a,b)=>(a.order||0)-(b.order||0)||String(a.name).localeCompare(b.name));
-const NDEF={on:true,leads:[0],noteLeads:[1440,0],morning:true,morningAt:'08:00',ahead:2,evening:true,eveningAt:'21:00',tz:480,calLeads:[10],cals:[],calShow:true};
+const NDEF={on:true,leads:[0],noteLeads:[1440,0],weekly:true,weeklyDay:0,weeklyAt:'20:00',morning:true,morningAt:'08:00',ahead:2,evening:true,eveningAt:'21:00',tz:480,calLeads:[10],cals:[],calShow:true};
 const asList=(v,d)=>v==null?d:Array.isArray(v)?v.map(Number).filter(n=>!isNaN(n)):[Number(v)].filter(n=>!isNaN(n));
 function getN(){const st=S.items.settings,n={...NDEF,...((st&&st.notif)||{})};n.leads=asList(n.leads!=null?n.leads:n.lead,[0]);n.noteLeads=asList(n.noteLeads,[1440,0]);n.calLeads=asList(n.calLeads,[10]);n.cals=Array.isArray(n.cals)?n.cals:[];delete n.lead;return n}
 function setN(patch){const st=S.items.settings||{id:'settings',type:'settings'};const before=JSON.stringify(getN().leads);put({...st,notif:{...getN(),...patch,tz:-new Date().getTimezoneOffset()}});if(JSON.stringify(getN().leads)!==before||patch.on||'noteLeads' in patch||'morningAt' in patch)tasks().filter(t=>!t.done&&t.due).forEach(t=>put(t))}
@@ -513,6 +513,7 @@ function render(){
     let streak=0;for(let i=0;i<400;i++){const k=ymd(addDays(todayD(),-i));if(byDay[k])streak++;else if(i>0)break}
     const wk=[];for(let i=6;i>=0;i--){const d=addDays(todayD(),-i);wk.push({d,n:byDay[ymd(d)]||0})}
     const wkSum=wk.reduce((a,b)=>a+b.n,0),mx=Math.max(1,...wk.map(x=>x.n));
+    h+=weekCard(all,dn);
     h+='<div class="kpis"><div class="kpi"><b data-count="'+wkSum+'">0</b><span>这 7 天</span></div><div class="kpi"><b data-count="'+streak+'">0</b><span>连续天数 🔥</span></div><div class="kpi"><b data-count="'+dn.length+'">0</b><span>总共</span></div></div>';
     h+='<div class="card" style="margin-top:14px"><b>最近 7 天</b> <i class="info" data-tip="每天做完了几件。绿色那根是今天。">i</i><div class="bars">'+wk.map((x,i)=>'<div class="bar'+(i===6?' now':'')+'"><b>'+(x.n||'')+'</b><i style="height:'+(x.n/mx*80)+'%;animation-delay:'+(i*.05)+'s"></i>'+WD[x.d.getDay()]+'</div>').join('')+'</div></div>';
     const roast=wkSum===0?'这礼拜一件都没做完……你还好吗？':wkSum<5?'有在动，但不多':wkSum<15?'还行，算是个正常人':'猛啊，劳模';
@@ -521,6 +522,7 @@ function render(){
     if(recent.length)h+='<div class="sec">最近做完的</div>'+block(recent);
   }
   V.innerHTML=h;bindSwipe();
+  try{const n=open.filter(t=>t.due&&t.due<=T).length;if('setAppBadge' in navigator){n?navigator.setAppBadge(n).catch(()=>{}):navigator.clearAppBadge().catch(()=>{})}}catch(e){}
   requestAnimationFrame(()=>{
     V.querySelectorAll('.fg[data-off]').forEach(c=>c.style.strokeDashoffset=c.dataset.off);
     V.querySelectorAll('[data-count]').forEach(countUp);
@@ -528,6 +530,26 @@ function render(){
   const q=$('#q');if(q){q.oninput=()=>{query=q.value;const pos=q.selectionStart;render();const n=$('#q');n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}
 }
 function countUp(el){const to=+el.dataset.count;if(REDUCED||to<2){el.textContent=to;return}const t0=performance.now();const f=t=>{const p=Math.min(1,(t-t0)/600);el.textContent=Math.round(to*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f)};requestAnimationFrame(f)}
+
+function weekCard(all,dn){
+  const td=todayD(),mon=addDays(td,-((td.getDay()+6)%7)),lastMon=addDays(mon,-7),T=TODAY();
+  const inR=(t,a,b)=>t.doneAt>=a.getTime()&&t.doneAt<b.getTime();
+  const thisW=dn.filter(t=>!isNote(t)&&inR(t,mon,addDays(mon,7))),lastW=dn.filter(t=>!isNote(t)&&inR(t,lastMon,mon));
+  const late=all.filter(t=>!t.done&&!isNote(t)&&t.due&&t.due<T).sort((a,b)=>a.due.localeCompare(b.due));
+  const sunday=ymd(addDays(mon,6)),nextEnd=ymd(addDays(mon,13)),nxt=ymd(addDays(mon,7));
+  const left=all.filter(t=>!t.done&&!isNote(t)&&t.due&&t.due>=T&&t.due<=sunday).length;
+  const nT=all.filter(t=>!t.done&&!isNote(t)&&t.due&&t.due>=nxt&&t.due<=nextEnd).length;
+  const nN=all.filter(t=>isNote(t)&&t.due&&t.due>=nxt&&t.due<=nextEnd).sort((a,b)=>a.due.localeCompare(b.due));
+  let nE=0;for(let i=7;i<14;i++)nE+=evOnDay(ymd(addDays(mon,i))).length;
+  const diff=thisW.length-lastW.length;
+  const verdict=thisW.length===0?'这礼拜还没做完任何一件，你认真的吗':diff>0?'比上礼拜多 '+diff+' 件，有进步 👍':diff<0?'比上礼拜少 '+(-diff)+' 件，加把劲':'跟上礼拜一样，稳';
+  const w=late[0],wd=w?Math.round((td-parseYmd(w.due))/864e5):0;
+  return '<div class="card"><div class="row" style="justify-content:space-between"><b>📊 这礼拜</b><span class="hint">'+(mon.getMonth()+1)+'/'+mon.getDate()+' – '+(addDays(mon,6).getMonth()+1)+'/'+addDays(mon,6).getDate()+' <i class="info" data-tip="礼拜一到礼拜天。每个礼拜'+'日一二三四五六'[getN().weeklyDay]+' '+getN().weeklyAt+' 会推送一次回顾（设置里可以改）。">i</i></span></div>'+
+    '<div style="display:flex;align-items:baseline;gap:8px;margin:8px 0 2px"><b style="font-size:34px" data-count="'+thisW.length+'">0</b><span class="hint">件做完 · 上礼拜 '+lastW.length+' 件 · 这礼拜还剩 '+left+' 件</span></div>'+
+    '<div style="font-weight:600">'+verdict+'</div>'+
+    (w?'<div class="tip" style="margin-top:10px">⏰ 拖最久的：<b>'+esc(w.title)+'</b>，已经 '+wd+' 天了'+(late.length>1?'（总共 '+late.length+' 件逾期）':'')+'</div>':'')+
+    '<div class="hint" style="margin-top:10px">下礼拜：'+nT+' 件待办'+(nE?' · '+nE+' 个行程':'')+(nN.length?' · '+nN.slice(0,3).map(t=>noteIcon(t.title)+esc(t.title)+'（周'+WD[parseYmd(t.due).getDay()]+'）').join('、'):'')+'</div></div>';
+}
 
 /* ================= events ================= */
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('button[data-tab]');if(!b)return;tab=b.dataset.tab;LS.set('todo:tab',tab);if(tab!=='lists')openList=null;window.scrollTo(0,0);render()};
@@ -693,7 +715,7 @@ function settings(){
       '<div class="row" style="margin-top:10px"><button class="btn ghost" id="sNow">现在同步</button>'+(SY.email?'<button class="btn ghost" id="sOut">登出</button>':'<button class="btn ghost" id="sIn">登入</button>')+'</div></div>'+
     '<div class="field"><label>备份</label><div class="row"><button class="btn ghost" id="bExp">下载备份</button><label class="btn ghost" style="display:inline-block">导入备份<input type="file" id="bImp" accept=".json,application/json" hidden></label></div></div>'+
     '<button class="hint" id="sGuide" style="color:var(--acc);font-weight:600;margin-bottom:8px">🛠 Supabase 设定指南（推送 / 日历 / 看图都靠它）</button>'+
-    '<div class="hint">别拖了 v4 · 资料存在书斋的 Supabase（表 todo_docs）</div>',s=>{
+    '<div class="hint">别拖了 v5 · 资料存在书斋的 Supabase（表 todo_docs）</div>',s=>{
     s.querySelector('#th').onclick=e=>{const b=e.target.closest('button');if(!b)return;try{b.dataset.v?localStorage.setItem('mm-theme',b.dataset.v):localStorage.removeItem('mm-theme')}catch(x){}applyTheme();s.querySelectorAll('#th button').forEach(x=>x.classList.toggle('on',x===b))};
     renderPush(s.querySelector('#nBox'));renderCal(s.querySelector('#cBox'));
     s.querySelector('#sGuide').onclick=()=>{closeSheet();pushGuide()};
@@ -897,6 +919,7 @@ async function renderPush(box){
     '<div style="margin-top:10px">'+tog('nAm',N.morning,'☀️ 早上汇总',tsel('nAmT',N.morningAt))+
       '<div class="row" style="gap:8px;padding:0 0 10px 30px;flex-wrap:wrap"><span class="hint">汇总看</span><div class="seg" id="nAhead">'+[[0,'只看今天'],[1,'+明天'],[2,'+后天'],[6,'一个礼拜']].map(([v,l])=>'<button data-v="'+v+'" class="'+(+N.ahead===v?'on':'')+'">'+l+'</button>').join('')+'</div></div>'+
       tog('nPm',N.evening,'🌙 晚上催',tsel('nPmT',N.eveningAt))+'</div>'+
+    '<div style="margin-top:0">'+tog('nWk',N.weekly,'📊 每周回顾','<span class="row" style="gap:6px"><select id="nWkD" style="width:auto;padding:6px 8px">'+[...'日一二三四五六'].map((c,i)=>'<option value="'+i+'"'+(+N.weeklyDay===i?' selected':'')+'>礼拜'+c+'</option>').join('')+'</select>'+tsel('nWkT',N.weeklyAt)+'</span>')+'</div>'+
     '<div style="margin-top:10px"><div class="hint" style="font-weight:700;margin-bottom:6px">📌 记事默认提醒（生日这种，没时间的在早上汇总时间叫）</div><div class="seg" id="nNote">'+LEADS.filter(x=>x[0]===0||x[0]>=1440).map(([v,l])=>'<button data-v="'+v+'" class="'+(N.noteLeads.includes(v)?'on':'')+'">'+(v?'提前'+l:'当天')+'</button>').join('')+'</div></div>';
   box.innerHTML=h;
   const st=box.querySelector('#nStep'),say=(t,bad)=>{if(st){st.innerHTML=bad?'<div class="err-box">'+esc(t)+'</div>':esc(t)}};
@@ -907,6 +930,9 @@ async function renderPush(box){
   const ld=box.querySelector('#nLead');if(ld)ld.onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;let L=getN().leads.slice();L=L.includes(v)?L.filter(x=>x!==v):[...L,v];if(!L.length){toast('至少留一个，不想被叫就去每件里选「不提醒」');return}setN({leads:L});ld.querySelectorAll('button').forEach(x=>x.classList.toggle('on',L.includes(+x.dataset.v)))};
   const nn=box.querySelector('#nNote');if(nn)nn.onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;let L=getN().noteLeads.slice();L=L.includes(v)?L.filter(x=>x!==v):[...L,v];setN({noteLeads:L});nn.querySelectorAll('button').forEach(x=>x.classList.toggle('on',L.includes(+x.dataset.v)))};
   const ah=box.querySelector('#nAhead');if(ah)ah.onclick=e=>{const b=e.target.closest('button');if(!b)return;setN({ahead:+b.dataset.v});ah.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
+  [['nWk','weekly']].forEach(([id,k])=>{const c=box.querySelector('#'+id);if(c)c.onchange=()=>setN({[k]:c.checked})});
+  {const c=box.querySelector('#nWkD');if(c)c.onchange=()=>setN({weeklyDay:+c.value})}
+  {const c=box.querySelector('#nWkT');if(c)c.onchange=()=>{if(c.value)setN({weeklyAt:c.value})}}
   [['nAm','morning'],['nPm','evening']].forEach(([id,k])=>{const c=box.querySelector('#'+id);if(c)c.onchange=()=>setN({[k]:c.checked})});
   [['nAmT','morningAt'],['nPmT','eveningAt']].forEach(([id,k])=>{const c=box.querySelector('#'+id);if(c)c.onchange=()=>{if(c.value)setN({[k]:c.value})}});
 }
@@ -1075,11 +1101,11 @@ async function shrink(file,max){
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c;
   }finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
 }
-async function readPhoto(file,preList){
+async function readPhoto(file,preList,hint0){
   let canvas;try{canvas=await shrink(file,1568)}catch(e){toast(e.message);return}
   const data=canvas.toDataURL('image/jpeg',0.85);
   let hint='';
-  const s=sheet('<h2>📷 看图建待办<button class="x" data-close>取消</button></h2><img class="thumb" src="'+data+'"><div class="field"><input type="text" id="phHint" placeholder="补充一句（可以不填），例：只要考试的日期"></div><div class="row"><button class="btn wide" id="phGo">开始看</button></div><div id="phMsg" class="hint" style="margin-top:10px"></div><div class="bar-prog" id="phBar" hidden><i></i></div>');
+  const s=sheet('<h2>📷 看图建待办<button class="x" data-close>取消</button></h2><img class="thumb" src="'+data+'"><div class="field"><input type="text" id="phHint" placeholder="补充一句（可以不填），例：只要考试的日期" value="'+esc(hint0||'')+'"></div><div class="row"><button class="btn wide" id="phGo">开始看</button></div><div id="phMsg" class="hint" style="margin-top:10px"></div><div class="bar-prog" id="phBar" hidden><i></i></div>');
   const msg=(t,bad)=>{const m=s.querySelector('#phMsg');if(m)m.innerHTML=bad?'<div class="err-box">'+esc(t)+'</div>':esc(t)};
   const bar=p=>{const b=s.querySelector('#phBar');if(!b)return;b.hidden=false;b.firstChild.style.width=Math.round(p*100)+'%'};
   s.querySelector('#phGo').onclick=async()=>{
@@ -1123,15 +1149,51 @@ function reviewItems(items,o){
     (its.length?'':'<div class="card empty"><span class="e">🤷</span><b>图里看不出要做什么</b>换一张清楚一点的，或者自己打吧</div>')+
     its.map((x,i)=>'<div class="rv" data-i="'+i+'"><div class="row"><input type="checkbox" data-k="on" checked style="width:20px;height:20px;accent-color:var(--acc)"><input type="text" data-k="title" value="'+esc(x.title)+'"></div>'+
       '<div class="row" style="margin-top:8px"><input type="date" data-k="due" value="'+(x.due||'')+'" style="flex:1.3"><input type="time" data-k="time" value="'+(x.time||'')+'" style="flex:1"></div>'+
+      '<div class="seg" data-kseg style="margin-top:8px"><button type="button" data-kv="task" class="'+(x.kind!=='note'?'on':'')+'">✅ 待办</button><button type="button" data-kv="note" class="'+(x.kind==='note'?'on':'')+'">📌 记事</button></div>'+
       '<div class="row" style="margin-top:8px"><select data-k="listId" style="flex:1;border:1.5px solid var(--line);background:var(--card2);border-radius:11px;padding:8px">'+opts(x.listId)+'</select>'+(x.pri?'<span class="pill '+(x.pri===3?'red':x.pri===2?'amber':'')+'">'+'❗'.repeat(x.pri)+'</span>':'')+'</div>'+
       (x.notes?'<div class="hint" style="margin-top:6px;white-space:pre-wrap;max-height:90px;overflow:auto">'+esc(x.notes)+'</div>':'')+'</div>').join('')+
     (its.length?'<button class="btn wide" id="rvGo" style="margin-top:6px">加进去</button>':''),s=>{
     s.addEventListener('input',e=>{const el=e.target.closest('[data-k]');if(!el)return;const box=el.closest('.rv'),x=its[+box.dataset.i],k=el.dataset.k;x[k]=k==='on'?el.checked:el.value;if(k==='on')box.classList.toggle('off',!el.checked)});
     s.addEventListener('change',e=>{const el=e.target.closest('select[data-k]');if(el)its[+el.closest('.rv').dataset.i].listId=el.value||null});
+    s.addEventListener('click',e=>{const b=e.target.closest('[data-kv]');if(!b)return;const x=its[+b.closest('.rv').dataset.i];x.kind=b.dataset.kv;b.parentElement.querySelectorAll('button').forEach(z=>z.classList.toggle('on',z===b))});
     const go=s.querySelector('#rvGo');if(go)go.onclick=()=>{
       const pick=its.filter(x=>x.on&&String(x.title).trim());if(!pick.length){toast('一个都没勾');return}
-      pick.forEach(x=>addTask({title:String(x.title).trim(),due:x.due||null,time:x.time||null,notes:x.notes||'',pri:x.pri||0,list:x.listId||null}));
+      pick.forEach(x=>{const k=x.kind==='note'?'note':'task';const rep=k==='note'&&/生日|birthday|纪念日|周年|anniversary/i.test(x.title)?'year':null;addTask({title:String(x.title).trim(),kind:k,repeat:rep,due:x.due||null,time:x.time||null,notes:x.notes||'',pri:x.pri||0,list:x.listId||null})});
       closeSheet();render();toast('加了 '+pick.length+' 件');
+    };
+  });
+}
+
+/* ================= share target / shortcuts ================= */
+function photoStart(){
+  sheet('<h2>📷 看图建待办<button class="x" data-close>取消</button></h2><div class="hint" style="margin-bottom:12px">拍照或选一张截图（通知、海报、聊天、课表、请柬都可以）</div><button class="btn wide" id="psGo">选图片 / 拍照</button>',s=>{s.querySelector('#psGo').onclick=()=>{closeSheet();pickPhoto(null)}});
+}
+async function readShare(){
+  let meta=null,img=null;
+  try{const c=await caches.open('todo-share');const m=await c.match('./__share/meta');if(m)meta=await m.json();const i=await c.match('./__share/img');if(i)img=await i.blob();await c.delete('./__share/meta');await c.delete('./__share/img')}catch(e){}
+  if(!meta){toast('没收到分享的内容，再分享一次试试');return}
+  const text=[meta.title,meta.text].filter(Boolean).join('\n').trim(),url=meta.url||((text.match(/https?:\/\/\S+/)||[])[0])||'';
+  if(img){readPhoto(new File([img],'share.jpg',{type:img.type||'image/jpeg'}),null,text.slice(0,200));return}
+  if(!text&&!url){toast('分享进来的是空的');return}
+  shareText(text,url);
+}
+function shareText(text,url){
+  const p=parseQuick(text.replace(/https?:\/\/\S+/g,' ').split('\n').find(l=>l.trim())||'');
+  const long=text.length>60||text.split('\n').length>2;
+  sheet('<h2>📥 分享进来的<button class="x" data-close>取消</button></h2>'+
+    '<div class="card" style="box-shadow:none;background:var(--card2);white-space:pre-wrap;max-height:220px;overflow:auto;font-size:15px">'+esc(text||url)+'</div>'+
+    (long?'<button class="btn wide" id="shAi">🤖 让 Claude 看懂，拆成几件</button><div style="height:8px"></div>':'')+
+    '<button class="btn wide '+(long?'ghost':'')+'" id="shOne">✍️ 直接当一件'+(p.due?'（'+dayLabel(p.due)+(p.time?' '+p.time:'')+'）':'')+'</button><div id="shMsg" class="hint" style="margin-top:10px"></div>',s=>{
+    const msg=(t,bad)=>{s.querySelector('#shMsg').innerHTML=bad?'<div class="err-box">'+esc(t)+'</div>':esc(t)};
+    s.querySelector('#shOne').onclick=()=>{
+      const firstLine=(text.split('\n').find(l=>l.trim())||url).replace(/https?:\/\/\S+/g,'').trim();
+      const title=(long?firstLine:p.title||firstLine).slice(0,80)||'看一下这个链接';
+      closeSheet();openTask(null,{title,kind:p.kind,repeat:p.repeat,due:p.due,time:p.time,pri:p.pri,notes:[long?text:'',url&&!text.includes(url)?url:''].filter(Boolean).join('\n')});
+    };
+    const ai=s.querySelector('#shAi');if(ai)ai.onclick=async()=>{
+      ai.disabled=true;msg('Claude 在看…');const d=new Date();
+      try{const j=await fnCall('ai',{text:text+(url&&!text.includes(url)?'\n'+url:''),today:TODAY(),dow:'周'+WD[d.getDay()],lists:lists().map(l=>l.name)},60000);reviewItems(j.items||[],{summary:j.summary})}
+      catch(e){msg(e.code==='nokey'?'还没设 Claude 的 API key（设置 → Supabase 设定指南 第 4 步）。先用「直接当一件」吧':(e.message||String(e)),1);ai.disabled=false}
     };
   });
 }
@@ -1168,7 +1230,10 @@ function showAuth(mode){
 }
 
 applyTheme();connect();
-(function(){const q=new URLSearchParams(location.search),id=q.get('task'),ev=q.get('event');if(id||ev){history.replaceState(null,'',location.pathname);setTimeout(()=>{if(id&&S.items[id])openTask(id);if(ev)evSheet(ev)},500)}})();
+(function(){const q=new URLSearchParams(location.search),id=q.get('task'),ev=q.get('event'),tb=q.get('tab');
+  if(![...q.keys()].length)return;history.replaceState(null,'',location.pathname);
+  if(tb&&['today','up','lists','done'].includes(tb)){tab=tb;LS.set('todo:tab',tab);render()}
+  setTimeout(()=>{if(id&&S.items[id])openTask(id);else if(ev)evSheet(ev);else if(q.get('share'))readShare();else if(q.get('add'))quickAdd();else if(q.get('photo'))photoStart()},500)})();
 navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',e=>{const d=e.data||{};if(d.type==='open-url'&&d.url){try{const q=new URL(d.url).searchParams,id=q.get('task'),ev=q.get('event');closeSheet();if(id&&S.items[id])openTask(id);else if(ev)evSheet(ev)}catch(x){}}if(d.type==='sync')fullSync()});
 </script>
 </body>
