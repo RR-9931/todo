@@ -194,6 +194,8 @@ nav .badge{position:absolute;margin-left:22px;margin-top:-2px;background:var(--r
 .dayhead{display:flex;align-items:center;gap:8px;margin:16px 4px 8px}
 .dayhead b{font-size:16px}
 .dayhead .hint{flex:1}
+.gsw{width:28px;height:28px;border-radius:9px;border:2px solid transparent;flex:none}
+.gsw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--card) inset}
 /* calendar events */
 .task.ev .evbar{flex:none;width:6px;align-self:stretch;border-radius:4px;margin:2px 10px 2px 10px}
 .task.ev{padding-left:4px}
@@ -717,7 +719,7 @@ function settings(){
       '<div class="row" style="margin-top:10px"><button class="btn ghost" id="sNow">现在同步</button>'+(SY.email?'<button class="btn ghost" id="sOut">登出</button>':'<button class="btn ghost" id="sIn">登入</button>')+'</div></div>'+
     '<div class="field"><label>备份</label><div class="row"><button class="btn ghost" id="bExp">下载备份</button><label class="btn ghost" style="display:inline-block">导入备份<input type="file" id="bImp" accept=".json,application/json" hidden></label></div></div>'+
     '<button class="hint" id="sGuide" style="color:var(--acc);font-weight:600;margin-bottom:8px">🛠 Supabase 设定指南（推送 / 日历 / 看图都靠它）</button>'+
-    '<div class="hint">别拖了 v6.1 · 资料存在书斋的 Supabase（表 todo_docs）</div>',s=>{
+    '<div class="hint">别拖了 v6.2 · 资料存在书斋的 Supabase（表 todo_docs）</div>',s=>{
     s.querySelector('#th').onclick=e=>{const b=e.target.closest('button');if(!b)return;try{b.dataset.v?localStorage.setItem('mm-theme',b.dataset.v):localStorage.removeItem('mm-theme')}catch(x){}applyTheme();s.querySelectorAll('#th button').forEach(x=>x.classList.toggle('on',x===b))};
     renderPush(s.querySelector('#nBox'));renderCal(s.querySelector('#cBox'));renderG(s.querySelector('#gBox'));
     s.querySelector('#sGuide').onclick=()=>{closeSheet();pushGuide()};
@@ -1168,6 +1170,8 @@ function reviewItems(items,o){
 
 /* ================= write to Google Calendar (Apps Script) ================= */
 function gCfg(){return getN().gcal||{}}
+const GCOL=[['1','#7986cb','薰衣草'],['2','#33b679','鼠尾草'],['3','#8e24aa','葡萄紫'],['4','#e67c73','火鹤红'],['5','#f6bf26','香蕉黄'],['6','#f4511e','橘红'],['7','#039be5','孔雀蓝'],['8','#616161','石墨灰'],['9','#3f51b5','蓝莓'],['10','#0b8043','罗勒绿'],['11','#d50000','番茄红']];
+function gColors(){return {task:'9',urgent:'11',note:'5',done:'8',...(gCfg().colors||{})}}
 let gT=null;
 function gKick(){const G=gCfg();if(!G.url||!SB||!S.uid)return;clearTimeout(gT);gT=setTimeout(()=>{fnCall('gsync',{},90000).then(()=>setTimeout(fullSync,500)).catch(()=>{})},4000)}
 function renderG(box){
@@ -1180,6 +1184,8 @@ function renderG(box){
     else if(st&&st.at)h+='<div class="hint">'+new Date(st.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 检查过'+(st.left?' · 还有 '+st.left+' 件排队中（每分钟写一批）':'')+(st.errs?' · '+st.errs+' 件写不进去':'')+'</div>';
     h+='<div class="hint" style="font-weight:700;margin:12px 0 6px">打勾之后在日历上</div><div class="seg" id="gDone"><button data-v="check" class="'+(style==='check'?'on':'')+'">✓ 加勾 + 变灰</button><button data-v="strike" class="'+(style==='strike'?'on':'')+'">删除线 + 变灰</button><button data-v="delete" class="'+(style==='delete'?'on':'')+'">直接拿掉</button></div>'+
       '<div class="hint" style="margin-top:6px">删除线是用特殊字符做的，英文好看，中文可能歪歪的，试了不喜欢就换回来。</div>'+
+      '<div class="hint" style="font-weight:700;margin:14px 0 4px">在 Google 日历的颜色 <i class="info" data-tip="「跟日历」= 不指定，用你在 Google 日历给「别拖了」这个日历设的颜色。<br>Samsung 日历的小工具有时只显示日历本身的颜色，如果改了没变，就全部选「跟日历」，然后去日历 app 改「别拖了」的颜色。">i</i></div>'+
+      [['task','待办'],['urgent','🔥 超急'],['note','📌 记事'],['done','✓ 打勾后']].map(([k,l])=>{const cur=gColors()[k];return '<div class="row" style="gap:6px;padding:6px 0;flex-wrap:wrap"><span style="width:64px;font-size:14px;font-weight:600">'+l+'</span><button class="gsw'+(!cur?' on':'')+'" data-gk="'+k+'" data-gv="" style="width:auto;padding:0 8px;font-size:12px;background:var(--card2);color:var(--ink)">跟日历</button>'+GCOL.map(([v,c,n])=>'<button class="gsw'+(cur===v?' on':'')+'" data-gk="'+k+'" data-gv="'+v+'" title="'+n+'" aria-label="'+n+'" style="background:'+c+'"></button>').join('')+'</div>'}).join('')+
       '<div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn ghost" id="gRe" style="padding:8px 12px">全部重新写一次</button><button class="btn ghost" id="gOff" style="padding:8px 12px">停止写入</button><button class="hint" id="gHow" style="color:var(--acc);font-weight:600">设定步骤</button></div>';
   }else{
     h+='<button class="btn wide" id="gHow">开始设定（大约 3 分钟）</button>';
@@ -1191,6 +1197,7 @@ function renderG(box){
   const now=box.querySelector('#gNow');if(now)now.onclick=()=>run(false);
   const re=box.querySelector('#gRe');if(re)re.onclick=()=>{if(confirm('会删掉 Google 里整个「别拖了」日历再全部重写（你其他日历不会动）。确定？'))run(true)};
   const off=box.querySelector('#gOff');if(off)off.onclick=()=>{if(!confirm('停止写进 Google 日历？已经写进去的不会自动删，要删的话去 Google 日历把「别拖了」日历删掉。'))return;setN({gcal:{...gCfg(),url:''}});renderG(box)};
+  box.querySelectorAll('.gsw').forEach(b=>b.onclick=()=>{const k=b.dataset.gk,v=b.dataset.gv;setN({gcal:{...gCfg(),colors:{...gColors(),[k]:v}}});box.querySelectorAll('.gsw[data-gk="'+k+'"]').forEach(x=>x.classList.toggle('on',x===b));clearTimeout(gT);gT=setTimeout(()=>run(false),1500)});
   const dn=box.querySelector('#gDone');if(dn)dn.onclick=e=>{const b=e.target.closest('button');if(!b)return;setN({gcal:{...gCfg(),done:b.dataset.v}});dn.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));run(false)};
   box.querySelector('#gHow').onclick=()=>{closeSheet();gGuide()};
 }
