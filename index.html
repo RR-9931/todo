@@ -163,6 +163,18 @@ nav .badge{position:absolute;margin-left:22px;margin-top:-2px;background:var(--r
 .ok-msg{color:var(--green)}
 .confetti{position:fixed;pointer-events:none;z-index:70;width:8px;height:12px;border-radius:2px;top:0;left:0}
 
+/* calendar events */
+.task.ev .evbar{flex:none;width:6px;align-self:stretch;border-radius:4px;margin:2px 10px 2px 10px}
+.task.ev{padding-left:4px}
+.task.ev.past .ttl{color:var(--ink2)}
+.cal-time{font-variant-numeric:tabular-nums}
+.thumb{width:100%;max-height:220px;object-fit:contain;border-radius:14px;background:var(--card2)}
+.rv{border:1.5px solid var(--line);border-radius:16px;padding:10px 12px;margin:10px 0}
+.rv.off{opacity:.45}
+.rv .row input[type=text]{flex:1}
+.rv input{border:1.5px solid var(--line);background:var(--card2);border-radius:11px;padding:8px 10px;font-size:15px;outline:none;min-width:0}
+.bar-prog{height:8px;border-radius:9px;background:var(--acc-soft);overflow:hidden;margin-top:10px}
+.bar-prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
 @keyframes pop{from{opacity:0;transform:scale(.9)}}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 @keyframes fade{from{opacity:0}}
@@ -204,6 +216,7 @@ const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const todayD=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
 const TODAY=()=>ymd(new Date());
 const WD='日一二三四五六';
+const IS_ANDROID=/Android/i.test(navigator.userAgent);
 const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function dayLabel(s){
   if(!s)return '';
@@ -234,7 +247,19 @@ function save(){clearTimeout(saveT);saveT=setTimeout(()=>LS.set(KEY,S),60)}
 function saveNow(){clearTimeout(saveT);LS.set(KEY,S)}
 const tasks=()=>Object.values(S.items).filter(x=>x.type==='task');
 const lists=()=>Object.values(S.items).filter(x=>x.type==='list').sort((a,b)=>(a.order||0)-(b.order||0)||String(a.name).localeCompare(b.name));
-function put(o){o.mt=Date.now();S.items[o.id]=o;S.dirty[o.id]=o.mt;save();schedulePush()}
+const NDEF={on:true,leads:[0],morning:true,morningAt:'08:00',ahead:2,evening:true,eveningAt:'21:00',tz:480,calLeads:[10],cals:[],calShow:true};
+const asList=(v,d)=>v==null?d:Array.isArray(v)?v.map(Number).filter(n=>!isNaN(n)):[Number(v)].filter(n=>!isNaN(n));
+function getN(){const st=S.items.settings,n={...NDEF,...((st&&st.notif)||{})};n.leads=asList(n.leads!=null?n.leads:n.lead,[0]);n.calLeads=asList(n.calLeads,[10]);n.cals=Array.isArray(n.cals)?n.cals:[];delete n.lead;return n}
+function setN(patch){const st=S.items.settings||{id:'settings',type:'settings'};const before=JSON.stringify(getN().leads);put({...st,notif:{...getN(),...patch,tz:-new Date().getTimezoneOffset()}});if(JSON.stringify(getN().leads)!==before||patch.on)tasks().filter(t=>!t.done&&t.time&&t.remind==null).forEach(t=>put(t))}
+function leadsOf(t){return t.remind==='off'?[]:t.remind!=null?asList(t.remind,[]):getN().leads}
+function calcReminds(t){
+  if(t.done||!t.due||!t.time)return [];
+  const [y,m,d]=t.due.split('-').map(Number),[h,mi]=t.time.split(':').map(Number),at=new Date(y,m-1,d,h,mi).getTime();
+  return [...new Set(leadsOf(t))].sort((a,b)=>b-a).map(l=>new Date(at-l*60000).toISOString());
+}
+const LEADS=[[0,'准时'],[5,'5分'],[10,'10分'],[15,'15分'],[30,'30分'],[60,'1小时'],[120,'2小时'],[180,'3小时'],[1440,'1天'],[2880,'2天'],[10080,'1周']];
+const leadName=n=>{const f=LEADS.find(x=>x[0]===n);return f?(n?'提前'+f[1]:'准时'):n>=1440&&n%1440===0?'提前'+n/1440+'天':n>=60&&n%60===0?'提前'+n/60+'小时':'提前'+n+'分'};
+function put(o){if(o.type==='task'){o.remindAts=calcReminds(o);delete o.remindAt;delete o.snoozedTo;if(o.done||(o.snoozeAt&&Date.parse(o.snoozeAt)<Date.now()))o.snoozeAt=null}o.mt=Date.now();S.items[o.id]=o;S.dirty[o.id]=o.mt;save();schedulePush()}
 function remove(id){delete S.items[id];delete S.dirty[id];if(S.ver[id]){if(!S.dels.includes(id))S.dels.push(id)}delete S.ver[id];save();schedulePush()}
 
 /* ================= quick-add parser ================= */
@@ -253,6 +278,8 @@ function parseQuick(input){
   const take=(re,fn)=>{t=t.replace(re,(...m)=>{fn(m);return ' '})};
   const T=todayD();
   take(/\s([!！]{1,3})(?=\s)/,m=>r.pri=m[1].length);
+  const rem=[];take(/提前\s*(\d+|半|一|两|二|三)\s*(个)?\s*(分钟|分|小时|钟头|天|周|星期|礼拜)(提醒)?/g,m=>{const n=m[1]==='半'?0.5:/\d/.test(m[1])?+m[1]:CN[m[1]];const u=/分/.test(m[3])?1:/小时|钟头/.test(m[3])?60:/天/.test(m[3])?1440:10080;rem.push(Math.round(n*u))});
+  take(/准时提醒/,()=>rem.push(0));if(rem.length)r.remind=[...new Set(rem)];
   take(/[#＃]([^\s#＃!！]+)/,m=>r.listName=m[1]);
   take(/(?:每个?)?工作日/,()=>r.repeat='weekday');
   take(/每个?(?:周|星期|礼拜)([一二三四五六日天])/,m=>{r.repeat='week';r.due=nextDow(dowOf(m[1]),true)});
@@ -270,6 +297,13 @@ function parseQuick(input){
   take(/(?:这|本)?(?:周|星期|礼拜)([一二三四五六日天])/,m=>r.due=nextDow(dowOf(m[1]),true));
   take(/下个?(?:周|星期|礼拜)/,()=>r.due=nextDow(1,false,true));
   take(/月底/,()=>r.due=new Date(T.getFullYear(),T.getMonth()+1,0));
+  const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+  const mk=(y,mo,da)=>{let d=new Date(y||T.getFullYear(),mo-1,da);if(!y&&d<T)d.setFullYear(d.getFullYear()+1);return d};
+  take(/(?<![\d\/])(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})(?![\d])/,m=>r.due=mk(+m[3],+m[2],+m[1]));
+  take(/(20\d{2})[\/.-](\d{1,2})[\/.-](\d{1,2})/,m=>r.due=mk(+m[1],+m[2],+m[3]));
+  take(/(?<![\d])(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\s*,?\s*(20\d{2}))?/i,m=>r.due=mk(m[3]?+m[3]:0,MON[m[2].toLowerCase()],+m[1]));
+  take(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(20\d{2}))?(?![\d])/i,m=>r.due=mk(m[3]?+m[3]:0,MON[m[1].toLowerCase()],+m[2]));
+  take(/(?<![\d:])(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/i,m=>{let h=+m[1]%12;if(/pm/i.test(m[3]))h+=12;r.time=pad(h)+':'+(m[2]||'00')});
   take(/(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]?/,m=>{let d=new Date(T.getFullYear(),+m[1]-1,+m[2]);if(d<T)d.setFullYear(d.getFullYear()+1);r.due=d});
   take(/(?<![\d:：])(\d{1,2})\/(\d{1,2})(?![\d\/])/,m=>{let a=+m[1],b=+m[2];if(b>12&&a<=12)[a,b]=[b,a];let d=new Date(T.getFullYear(),b-1,a);if(d<T)d.setFullYear(d.getFullYear()+1);r.due=d});
   take(/(?<![\d月])(\d{1,2})\s*[号日](?!本)/,m=>{let d=new Date(T.getFullYear(),T.getMonth(),+m[1]);if(d<T)d=new Date(T.getFullYear(),T.getMonth()+1,+m[1]);r.due=d});
@@ -316,7 +350,7 @@ function findOrMakeList(name){
   const l={id:uid('l'),type:'list',name:n,emoji:'📌',order:lists().length,created:Date.now()};put(l);return l.id;
 }
 function addTask(p){
-  const t={id:uid('t'),type:'task',title:p.title,notes:p.notes||'',due:p.due||null,time:p.time||null,pri:p.pri||0,list:p.list||null,repeat:p.repeat||null,subs:[],done:false,doneAt:null,created:Date.now()};
+  const t={id:uid('t'),type:'task',remind:p.remind!=null?p.remind:null,title:p.title,notes:p.notes||'',due:p.due||null,time:p.time||null,pri:p.pri||0,list:p.list||null,repeat:p.repeat||null,subs:[],done:false,doneAt:null,created:Date.now()};
   if(t.repeat==='month'&&t.due)t.repDay=parseYmd(t.due).getDate();
   put(t);return t;
 }
@@ -374,9 +408,10 @@ function render(){
     const C=2*Math.PI*32;
     const line=!tot?'今天还没排事情':pct===1?'全部搞定，今天你是人':late.length?'还有 '+late.length+' 件逾期的，别装没看到':pct===0?'一件都还没做，加油啊':pct<.5?'才开始，别停':'过半了，冲';
     h+='<div class="card hero"><div class="ring"><svg width="76" height="76"><circle class="bgc" cx="38" cy="38" r="32" fill="none" stroke-width="9"/><circle class="fg" cx="38" cy="38" r="32" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="'+C+'" stroke-dashoffset="'+C+'" data-off="'+(C*(1-pct))+'"/></svg><b>'+doneToday.length+'/'+tot+'</b></div><div><div class="t1">'+line+'</div><div class="t2">逾期 '+late.length+' · 今天剩 '+today.length+' · 已做 '+doneToday.length+'</div></div></div>';
+    const evT=evOnDay(T);if(evT.length)h+='<div class="sec">📆 今天的行程 <span class="n">'+evT.length+'</span></div>'+evBlock(evT);
     if(late.length)h+='<div class="sec red">⏰ 逾期 <span class="n">'+late.length+'</span><button data-act="movelate">全部挪到今天</button></div>'+block(late.sort(sortTasks));
     if(today.length)h+='<div class="sec">☀️ 今天 <span class="n">'+today.length+'</span></div>'+block(today,{noDate:true});
-    if(!late.length&&!today.length)h+=empty(doneToday.length?'🎉':'🛋️',doneToday.length?'今天的全清了':'今天没事做？骗谁啊','按右下角 + 加一件，例如「明天下午3点 交报告 #工作 !!」');
+    if(!late.length&&!today.length&&!evT.length)h+=empty(doneToday.length?'🎉':'🛋️',doneToday.length?'今天的全清了':'今天没事做？骗谁啊','按右下角 + 加一件，例如「明天下午3点 交报告 #工作 !!」');
     const inbox=open.filter(t=>!t.due).sort(sortTasks);
     if(inbox.length)h+='<div class="sec">📥 没定日期 <span class="n">'+inbox.length+'</span></div>'+block(inbox.slice(0,5))+(inbox.length>5?'<div class="hint" style="margin:8px 6px">还有 '+(inbox.length-5)+' 件，在「即将」最下面</div>':'');
     if(doneToday.length)h+='<div class="sec">✅ 今天做完的 <span class="n">'+doneToday.length+'</span></div>'+block(doneToday,{noDate:true});
@@ -385,7 +420,7 @@ function render(){
     $('#title').innerHTML='即将<span class="sub">接下来 14 天</span>';
     const groups={};open.filter(t=>t.due&&t.due>=T).forEach(t=>{(groups[t.due]=groups[t.due]||[]).push(t)});
     const end=ymd(addDays(todayD(),14));let any=false;
-    for(let i=0;i<14;i++){const k=ymd(addDays(todayD(),i));if(groups[k]){any=true;const d=parseYmd(k);h+='<div class="sec">'+(i<3?dayLabel(k)+' · ':'')+(d.getMonth()+1)+'月'+d.getDate()+'日 周'+WD[d.getDay()]+' <span class="n">'+groups[k].length+'</span></div>'+block(groups[k].sort(sortTasks),{noDate:true})}}
+    for(let i=0;i<14;i++){const k=ymd(addDays(todayD(),i)),ev=evOnDay(k),g=groups[k]||[];if(g.length||ev.length){any=true;const d=parseYmd(k);h+='<div class="sec">'+(i<3?dayLabel(k)+' · ':'')+(d.getMonth()+1)+'月'+d.getDate()+'日 周'+WD[d.getDay()]+' <span class="n">'+(g.length+ev.length)+'</span></div>'+evBlock(ev)+(ev.length&&g.length?'<div style="height:8px"></div>':'')+block(g.sort(sortTasks),{noDate:true})}}
     const later=open.filter(t=>t.due&&t.due>=end).sort(sortTasks);
     if(later.length){any=true;h+='<div class="sec">🔭 以后 <span class="n">'+later.length+'</span></div>'+block(later)}
     if(late.length){any=true;h='<div class="sec red">⏰ 逾期 <span class="n">'+late.length+'</span><button data-act="movelate">全部挪到今天</button></div>'+block(late.sort(sortTasks))+h}
@@ -448,6 +483,7 @@ $('#view').onclick=e=>{
   switch(a.dataset.act){
     case 'toggle':{const t=S.items[id];if(!t)return;if(t.done)uncomplete(id);else complete(id,row);break}
     case 'open':openTask(id);break;
+    case 'ev':evSheet(a.dataset.ev);break;
     case 'movelate':{const T=TODAY();tasks().filter(t=>!t.done&&t.due&&t.due<T).forEach(t=>{t.due=T;put(t)});toast('全挪到今天了。今天再不做就没得挪了');render();break}
     case 'openlist':if(a.dataset.id==='__none'){openNoList();break}openList=a.dataset.id;window.scrollTo(0,0);render();break;
     case 'back':openList=null;render();break;
@@ -480,7 +516,7 @@ function quickAdd(){
   sheet('<h2>加一件 <i class="info" data-tip="直接打一句话，我会自己看懂：<br>• 日期：<code>今天</code> <code>明天</code> <code>后天</code> <code>周五</code> <code>下周一</code> <code>25号</code> <code>12月25日</code> <code>25/12</code> <code>3天后</code> <code>月底</code><br>• 时间：<code>下午3点</code> <code>3点半</code> <code>15:30</code><br>• 清单：<code>#工作</code>（没有的话自动开一个）<br>• 重要：<code>!</code> <code>!!</code> <code>!!!</code><br>• 重复：<code>每天</code> <code>工作日</code> <code>每周五</code> <code>每月15号</code>">i</i><button class="x" data-close>取消</button></h2>'+
     '<input class="qin" id="qin" placeholder="例：明天下午3点 交报告 #工作 !!" enterkeyhint="done" autocomplete="off">'+
     '<div class="pre" id="pre"></div>'+
-    '<div class="row" style="margin-top:8px"><button class="btn ghost" id="qMore">详细设定</button><span style="flex:1"></span><button class="btn" id="qGo" disabled>加进去</button></div>'+
+    '<div class="row" style="margin-top:8px"><button class="btn ghost" id="qMore">详细设定</button><button class="btn ghost" id="qPic" aria-label="看图">📷 看图</button><span style="flex:1"></span><button class="btn" id="qGo" disabled>加进去</button></div>'+
     '<div class="hint" style="margin-top:10px">打完按 Enter 可以连续加。</div>',s=>{
     const inp=s.querySelector('#qin'),pre=s.querySelector('#pre'),go=s.querySelector('#qGo');
     const upd=()=>{
@@ -489,6 +525,7 @@ function quickAdd(){
       if(p.repeat)c.push('<span class="pill">🔁 '+REP[p.repeat]+'</span>');
       if(p.listName)c.push('<span class="pill">'+(lists().some(l=>l.name.toLowerCase()===p.listName.toLowerCase())?'🗂️ ':'🆕 ')+esc(p.listName)+'</span>');
       else if(preList)c.push('<span class="pill">'+esc(preList.emoji)+' '+esc(preList.name)+'</span>');
+      if(p.remind)c.push('<span class="pill">🔔 '+p.remind.slice().sort((a,b)=>b-a).map(leadName).join(' + ')+'</span>');
       if(p.pri)c.push('<span class="pill '+(p.pri===3?'red':p.pri===2?'amber':'')+'">'+'❗'.repeat(p.pri)+' '+['','有点重要','重要','超急'][p.pri]+'</span>');
       pre.innerHTML=c.join('');go.disabled=!p.title;
     };
@@ -501,6 +538,7 @@ function quickAdd(){
     };
     inp.oninput=upd;inp.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();commit()}};
     go.onclick=()=>{if(commit())closeSheet()};
+    s.querySelector('#qPic').onclick=()=>pickPhoto(preList);
     s.querySelector('#qMore').onclick=()=>{const p=parseQuick(inp.value);const list=p.listName?findOrMakeList(p.listName):preList?preList.id:null;closeSheet();openTask(null,{...p,list,due:p.due||(tab==='today'&&!preList?TODAY():null)})};
     upd();setTimeout(()=>inp.focus(),60);
   });
@@ -516,6 +554,8 @@ function openTask(id,draft){
     '<div class="field"><input type="text" id="fT" value="'+esc(t.title)+'" placeholder="要做什么？" style="font-size:18px;font-weight:600"></div>'+
     '<div class="field"><label>日期</label>'+segs('dq',[['today','今天'],['tmr','明天'],['wk','下周一'],['none','不定']],'')+
       '<div class="row" style="margin-top:8px"><input type="date" id="fD" value="'+(t.due||'')+'" style="flex:1.4"><input type="time" id="fH" value="'+(t.time||'')+'" style="flex:1"></div></div>'+
+    '<div class="field"><label>提醒（可以选好几个） <i class="info" data-tip="要有<b>时间</b>才会准时推送。没设时间的，会出现在早上的汇总里。<br>「默认」跟着设置里选的走；点其他的就是这件自己的设定。">i</i></label><div class="seg" id="fRem"></div><div class="hint" id="fRemH" style="margin-top:6px"></div>'+
+      (IS_ANDROID?'<button type="button" class="btn ghost" id="fAlarm" style="margin-top:8px">⏰ 设成手机闹钟</button> <i class="info" data-tip="会打开手机的时钟 app，时间和名字帮你填好，你按存就好。<br>闹钟只看时间不看日期，所以适合今天或明天的事。">i</i>':'')+'</div>'+
     '<div class="field"><label>重要程度</label>'+segs('pri',[[0,'普通'],[1,'❗ 有点'],[2,'❗❗ 重要'],[3,'🔥 超急']],t.pri||0)+'</div>'+
     '<div class="field"><label>重复 <i class="info" data-tip="打勾完成后，会自动生出下一次的待办。原本那件留在「战绩」里。">i</i></label>'+segs('rep',[['','不重复'],['day','每天'],['weekday','工作日'],['week','每周'],['month','每月'],['year','每年']],t.repeat||'')+'</div>'+
     '<div class="field"><label>清单</label><select id="fL"><option value="">📥 没分类</option>'+ls.map(l=>'<option value="'+l.id+'"'+(t.list===l.id?' selected':'')+'>'+esc(l.emoji+' '+l.name)+'</option>').join('')+'<option value="__new">＋ 新清单…</option></select></div>'+
@@ -527,10 +567,19 @@ function openTask(id,draft){
     const fD=s.querySelector('#fD'),fS=s.querySelector('#fS');
     const paintSubs=()=>{fS.innerHTML=t.subs.map((x,i)=>'<div class="s'+(x.done?' done':'')+'" data-i="'+i+'"><button type="button" class="cb'+(x.done?' on':'')+'" data-sa="t">'+CHECK+'</button><input value="'+esc(x.t)+'" data-sa="e"><button type="button" class="del" data-sa="d">×</button></div>').join('')};
     paintSubs();
+    const fRem=s.querySelector('#fRem'),fRemH=s.querySelector('#fRemH');
+    const paintRem=()=>{const cur=t.remind==null?null:t.remind==='off'?'off':asList(t.remind,[]);
+      fRem.innerHTML='<button type="button" data-r="def" class="'+(cur==null?'on':'')+'">默认</button>'+LEADS.map(([v,l])=>'<button type="button" data-r="'+v+'" class="'+(Array.isArray(cur)&&cur.includes(v)?'on':'')+'">'+(v?'提前'+l:'准时')+'</button>').join('')+'<button type="button" data-r="off" class="'+(cur==='off'?'on':'')+'">不提醒</button>';
+      const L=leadsOf(t);fRemH.textContent=(cur==null?'默认：':'')+(L.length?L.slice().sort((a,b)=>b-a).map(leadName).join(' + '):'不提醒')+(s.querySelector('#fH').value?'':' · 还没填时间，所以不会推送')};
+    fRem.onclick=e=>{const b=e.target.closest('button');if(!b)return;const r=b.dataset.r;
+      if(r==='def')t.remind=null;else if(r==='off')t.remind='off';
+      else{const v=+r;let cur=Array.isArray(t.remind)?t.remind.slice():typeof t.remind==='number'?[t.remind]:[];cur=cur.includes(v)?cur.filter(x=>x!==v):[...cur,v];t.remind=cur.length?cur:null}
+      paintRem()};
+    s.querySelector('#fH').addEventListener('change',paintRem);paintRem();
     fS.onclick=e=>{const b=e.target.closest('[data-sa]');if(!b)return;const i=+b.closest('.s').dataset.i;if(b.dataset.sa==='t'){t.subs[i].done=!t.subs[i].done;paintSubs()}else if(b.dataset.sa==='d'){t.subs.splice(i,1);paintSubs()}};
     fS.oninput=e=>{const b=e.target.closest('[data-sa=e]');if(b)t.subs[+b.closest('.s').dataset.i].t=b.value};
     const sn=s.querySelector('#fSn');sn.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();const v=sn.value.trim();if(v){t.subs.push({id:uid('s'),t:v,done:false});sn.value='';paintSubs()}}};
-    s.querySelectorAll('.seg').forEach(g=>g.onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=g.dataset.seg,v=b.dataset.v;
+    s.querySelectorAll('.seg[data-seg]').forEach(g=>g.onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=g.dataset.seg,v=b.dataset.v;
       if(n==='dq'){fD.value=v==='today'?TODAY():v==='tmr'?ymd(addDays(todayD(),1)):v==='wk'?ymd(nextDow(1,false,true)):'';if(v==='none')s.querySelector('#fH').value='';g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));return}
       g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(n==='pri')t.pri=+v;if(n==='rep')t.repeat=v||null});
     const fL=s.querySelector('#fL');fL.onchange=()=>{if(fL.value==='__new'){const n=prompt('新清单叫什么？');if(n&&n.trim()){const lid=findOrMakeList(n);const o=document.createElement('option');o.value=lid;o.textContent='📌 '+n.trim();fL.insertBefore(o,fL.lastElementChild);fL.value=lid}else fL.value=t.list||''}};
@@ -538,10 +587,16 @@ function openTask(id,draft){
       t.title=s.querySelector('#fT').value.trim();if(!t.title){s.querySelector('#fT').focus();toast('总要写点什么吧');return}
       t.due=fD.value||null;t.time=s.querySelector('#fH').value||null;t.notes=s.querySelector('#fN').value;t.list=fL.value&&fL.value!=='__new'?fL.value:null;
       t.subs=t.subs.filter(x=>x.t.trim());
+      if(!src||src.due!==t.due||src.time!==t.time||JSON.stringify(src.remind)!==JSON.stringify(t.remind))t.snoozeAt=null;
       if(t.repeat&&!t.due)t.due=TODAY();
       if(t.repeat==='month'&&t.due&&(!src||src.due!==t.due||!t.repDay))t.repDay=parseYmd(t.due).getDate();
       if(isNew)addTask(t);else put({...src,...t});
       closeSheet();render();toast(isNew?'加好了':'改好了');
+    };
+    const al=s.querySelector('#fAlarm');if(al)al.onclick=()=>{
+      const hm=s.querySelector('#fH').value;if(!hm){toast('先填时间啊，不然闹钟几点响？');s.querySelector('#fH').focus();return}
+      const [h,mi]=hm.split(':').map(Number),msg=(s.querySelector('#fT').value.trim()||'待办').slice(0,60);
+      location.href='intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR='+h+';i.android.intent.extra.alarm.MINUTES='+mi+';S.android.intent.extra.alarm.MESSAGE='+encodeURIComponent(msg)+';B.android.intent.extra.alarm.SKIP_UI=false;end';
     };
     const del=s.querySelector('#fDel');if(del)del.onclick=()=>{const before=JSON.parse(JSON.stringify(src));remove(id);closeSheet();render();toast('删掉了','撤销',()=>{put(before);render()})};
     if(isNew&&!t.title)setTimeout(()=>s.querySelector('#fT').focus(),60);
@@ -564,12 +619,17 @@ function settings(){
   const err=SY.err;
   sheet('<h2>设置<button class="x" data-close>关闭</button></h2>'+
     '<div class="field"><label>外观 <i class="info" data-tip="跟总入口、钱簿、事后诸葛亮共用这个设定。">i</i></label><div class="seg" id="th"><button data-v="" class="'+(!v?'on':'')+'">跟手机</button><button data-v="light" class="'+(v==='light'?'on':'')+'">浅色</button><button data-v="dark" class="'+(v==='dark'?'on':'')+'">深色</button></div></div>'+
+    '<div class="field"><label>通知 <i class="info" data-tip="到点会跳通知（会响会震，按掉才消失），上面有「搞定」和「10 分钟后」按钮。<br>每天早上汇总今天要做的，晚上还没做完会来催你。">i</i></label><div id="nBox"></div></div>'+
+    '<div class="field"><label>📆 Google 日历 <i class="info" data-tip="贴 Google 日历的「iCal 格式的私人网址」，日历的行程就会出现在今天 / 即将里，也会推送提醒。<br>只读，不会改你的日历。网址等于钥匙，不要给别人。">i</i></label><div id="cBox"></div></div>'+
     '<div class="field"><label>同步</label><div>'+syncText()+'</div>'+(err?'<div class="err-box">Supabase 回的原话：'+esc(err)+'</div>':'')+
       '<div class="hint" style="margin-top:6px">'+(SY.email?'登入：'+esc(SY.email):'还没登入')+' · 待上传 '+Object.keys(S.dirty).length+' 件</div>'+
       '<div class="row" style="margin-top:10px"><button class="btn ghost" id="sNow">现在同步</button>'+(SY.email?'<button class="btn ghost" id="sOut">登出</button>':'<button class="btn ghost" id="sIn">登入</button>')+'</div></div>'+
     '<div class="field"><label>备份</label><div class="row"><button class="btn ghost" id="bExp">下载备份</button><label class="btn ghost" style="display:inline-block">导入备份<input type="file" id="bImp" accept=".json,application/json" hidden></label></div></div>'+
-    '<div class="hint">别拖了 v1 · 资料存在书斋的 Supabase（表 todo_docs）</div>',s=>{
+    '<button class="hint" id="sGuide" style="color:var(--acc);font-weight:600;margin-bottom:8px">🛠 Supabase 设定指南（推送 / 日历 / 看图都靠它）</button>'+
+    '<div class="hint">别拖了 v3 · 资料存在书斋的 Supabase（表 todo_docs）</div>',s=>{
     s.querySelector('#th').onclick=e=>{const b=e.target.closest('button');if(!b)return;try{b.dataset.v?localStorage.setItem('mm-theme',b.dataset.v):localStorage.removeItem('mm-theme')}catch(x){}applyTheme();s.querySelectorAll('#th button').forEach(x=>x.classList.toggle('on',x===b))};
+    renderPush(s.querySelector('#nBox'));renderCal(s.querySelector('#cBox'));
+    s.querySelector('#sGuide').onclick=()=>{closeSheet();pushGuide()};
     s.querySelector('#sNow').onclick=()=>{closeSheet();fullSync()};
     const o=s.querySelector('#sOut');if(o)o.onclick=async()=>{if(!confirm('登出？书斋也会一起登出（共用同一个登入）。这台设备上还没上传的改动会不见。'))return;try{await SB.auth.signOut()}catch(e){}LS.del(KEY);location.reload()};
     const i=s.querySelector('#sIn');if(i)i.onclick=()=>{closeSheet();showAuth(CFG.url&&CFG.key?'login':'setup')};
@@ -705,6 +765,244 @@ window.addEventListener('offline',()=>setSync('offline'));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){render();if(SB&&S.uid)fullSync()}});
 let lastDay=TODAY();setInterval(()=>{if(TODAY()!==lastDay){lastDay=TODAY();render()}},60000);
 
+/* ================= push notifications ================= */
+const fnUrl=()=>CFG.url+'/functions/v1/todo-push';
+let pushState='?';
+function b64u(x){const p='='.repeat((4-x.length%4)%4),b=atob((x+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))}
+async function pushCheck(){
+  try{
+    if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){pushState='nosupport';return}
+    if(Notification.permission==='denied'){pushState='denied';return}
+    const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
+    pushState=sub&&getN().on?'on':'off';
+  }catch(e){pushState='off'}
+}
+const stepT=(p,ms,name)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej('STUCK:'+name),ms))]);
+function pushErr(e){e=String(e&&e.message||e);
+  return /STUCK:perm/.test(e)?'卡在第 1 步：手机没跳出「允许通知」。去浏览器设定 → 网站权限 → 通知，把 rr-9931.github.io 改成允许，再按一次。'
+  :/STUCK:key/.test(e)?'卡在第 2 步：Supabase 的推送程序没回应。检查 Edge Function 是不是叫 todo-push、有没有 Deploy。'
+  :/STUCK:sw/.test(e)?'卡在第 3 步：背景程序没启动。把 app 从最近使用里滑掉，再打开，再按一次。'
+  :/STUCK:sub/.test(e)?'卡在第 4 步：手机的推送服务没回应。Samsung Internet 有时候会卡在这里，换 Chrome 装的版本试试。'
+  :/STUCK:save/.test(e)?'卡在第 5 步：存不进 Supabase。检查网络再按一次。'
+  :/STUCK:test/.test(e)?'卡在第 6 步：订阅好了，但测试通知发不出去。按「发测试通知」再试。'
+  :/AbortError|push service error|Registration failed/i.test(e)?'手机的推送服务拒绝了：换 Chrome 装的版本试试，Chrome 的通知也要允许。'
+  :/fn:401|Missing authorization|Invalid JWT|jwt/i.test(e)?'被 Supabase 挡住了：Edge Function 的「Verify JWT」还没关（第 3 步）。'
+  :/fn:404|Requested function was not found|NOT_FOUND/i.test(e)?'找不到推送程序：Edge Function 名字要叫 todo-push（第 2 步）。'
+  :/permission denied/i.test(e)?'Supabase 的表没给权限：把 push.sql 整段再跑一次（第 1 步）。原话：'+e
+  :/还没跑 push|does not exist|schema cache/i.test(e)?'还没跑 push.sql（第 1 步）。原话：'+e
+  :/没有允许|denied/i.test(e)?'你按了不允许。去浏览器设定 → 网站权限 → 通知，把 rr-9931.github.io 改成允许。'
+  :/Failed to fetch|NetworkError/i.test(e)?'连不到推送程序：检查网络，或第 2 步还没 Deploy。':'出错了：'+e}
+async function pushTest(){
+  const se=(await SB.auth.getSession()).data.session;if(!se)throw '还没登入';
+  const r=await fetch(fnUrl(),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+se.access_token},body:JSON.stringify({action:'test'})});
+  const j=await r.json().catch(()=>({ok:false,error:r.status}));
+  if(!j.ok)throw 'fn:'+(r.status===401&&j.error!=='auth'?401:(j.error||r.status));
+  if(!j.sent)throw '发出去 0 个：订阅没存进去，再按一次「开启通知」';
+  return j.sent;
+}
+async function pushOn(step){
+  if(!SB||!S.uid)throw '先登入才能开通知';
+  if(!('serviceWorker' in navigator)||!('PushManager' in window))throw '这个浏览器不支持推送。iPhone/iPad 要先「加入主画面」，从主画面打开才行。';
+  step('1/6 问手机要不要允许通知…');const perm=await stepT(Notification.requestPermission(),60000,'perm');if(perm!=='granted')throw '没有允许通知';
+  step('2/6 跟 Supabase 拿推送钥匙…');const r=await stepT(fetch(fnUrl()+'?action=key'),20000,'key');const j=await r.json().catch(()=>({ok:false,error:r.status}));if(!j.ok)throw 'fn:'+(j.error||r.status);
+  step('3/6 准备背景程序…');let reg=await navigator.serviceWorker.getRegistration();if(!reg)reg=await stepT(navigator.serviceWorker.register('sw.js'),15000,'sw');reg=await stepT(navigator.serviceWorker.ready,15000,'sw');
+  let sub=await reg.pushManager.getSubscription();
+  if(sub){try{const cur=new Uint8Array(sub.options.applicationServerKey||[]),want=b64u(j.key);if(cur.length&&cur.join()!==want.join()){await sub.unsubscribe();sub=null}}catch(e){}}
+  step('4/6 跟手机订阅通知…');if(!sub)sub=await stepT(reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(j.key)}),25000,'sub');
+  step('5/6 存进 Supabase…');const k=sub.toJSON();const res=await stepT(SB.from('todo_push').upsert({endpoint:k.endpoint,user_id:S.uid,p256dh:k.keys.p256dh,auth:k.keys.auth}),20000,'save');if(res.error)throw res.error.message;
+  setN({on:true});await stepT(push(),20000,'save');
+  step('6/6 发测试通知…');await stepT(pushTest(),20000,'test');
+}
+async function pushOff(){
+  try{const reg=await navigator.serviceWorker.getRegistration(),sub=reg&&await reg.pushManager.getSubscription();if(sub){await SB.from('todo_push').delete().eq('endpoint',sub.endpoint);await sub.unsubscribe()}}catch(e){}
+  setN({on:false});
+}
+async function renderPush(box){
+  if(!box)return;box.innerHTML='<div class="hint">检查中…</div>';await pushCheck();const N=getN();
+  const tsel=(id,v)=>'<input type="time" id="'+id+'" value="'+esc(v)+'" style="width:auto;padding:6px 10px">';
+  const tog=(id,on,label,extra)=>'<div class="row" style="justify-content:space-between;padding:9px 0;border-top:1px solid var(--line)"><label style="display:flex;gap:10px;align-items:center;font-weight:600;color:var(--ink)"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+' style="width:20px;height:20px;accent-color:var(--acc)">'+label+'</label>'+(extra||'')+'</div>';
+  let h='';
+  if(pushState==='nosupport')h='<div class="tip">这个浏览器不能收推送。Android 用 Chrome 或 Samsung Internet 装的 app；iPhone/iPad 要先「加入主画面」，从主画面打开。</div>';
+  else if(pushState==='denied')h='<div class="err-box">你之前按了「不允许」。去浏览器设定 → 网站权限 → 通知，把 rr-9931.github.io 改成允许，再回来这里。</div>';
+  else if(pushState!=='on')h='<button class="btn wide" id="nOn">🔔 开启通知</button><div id="nStep" class="hint" style="margin-top:8px"></div><button class="hint" id="nGuide" style="color:var(--acc);font-weight:600;margin-top:4px">第一次用？Supabase 要先设定几步 →</button>';
+  else h='<div class="row" style="margin-bottom:6px"><span class="ok-msg" style="font-weight:700;flex:1">🔔 通知开着</span><button class="btn ghost" id="nTest" style="padding:8px 12px">发测试通知</button><button class="btn ghost" id="nOff" style="padding:8px 12px">关掉</button></div><div id="nStep" class="hint"></div>'+
+    '<div style="margin-top:6px"><div class="hint" style="font-weight:700;margin-bottom:6px">待办默认提醒（可以选好几个）</div><div class="seg" id="nLead">'+LEADS.map(([v,l])=>'<button data-v="'+v+'" class="'+(N.leads.includes(v)?'on':'')+'">'+(v?'提前'+l:'准时')+'</button>').join('')+'</div></div>'+
+    '<div style="margin-top:10px">'+tog('nAm',N.morning,'☀️ 早上汇总',tsel('nAmT',N.morningAt))+
+      '<div class="row" style="gap:8px;padding:0 0 10px 30px;flex-wrap:wrap"><span class="hint">汇总看</span><div class="seg" id="nAhead">'+[[0,'只看今天'],[1,'+明天'],[2,'+后天'],[6,'一个礼拜']].map(([v,l])=>'<button data-v="'+v+'" class="'+(+N.ahead===v?'on':'')+'">'+l+'</button>').join('')+'</div></div>'+
+      tog('nPm',N.evening,'🌙 晚上催',tsel('nPmT',N.eveningAt))+'</div>';
+  box.innerHTML=h;
+  const st=box.querySelector('#nStep'),say=(t,bad)=>{if(st){st.innerHTML=bad?'<div class="err-box">'+esc(t)+'</div>':esc(t)}};
+  const on=box.querySelector('#nOn');if(on)on.onclick=async()=>{on.disabled=true;try{await pushOn(say);toast('通知开好了，等下应该会收到测试通知');renderPush(box)}catch(e){say(pushErr(e),1);on.disabled=false}};
+  const g=box.querySelector('#nGuide');if(g)g.onclick=()=>{closeSheet();pushGuide()};
+  const ts=box.querySelector('#nTest');if(ts)ts.onclick=async()=>{ts.disabled=true;say('发送中…');try{const n=await pushTest();say('发了，'+n+' 部设备应该收到')}catch(e){say(pushErr(e),1)}ts.disabled=false};
+  const of=box.querySelector('#nOff');if(of)of.onclick=async()=>{await pushOff();toast('通知关了。没人催你了，自己看着办');renderPush(box)};
+  const ld=box.querySelector('#nLead');if(ld)ld.onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;let L=getN().leads.slice();L=L.includes(v)?L.filter(x=>x!==v):[...L,v];if(!L.length){toast('至少留一个，不想被叫就去每件里选「不提醒」');return}setN({leads:L});ld.querySelectorAll('button').forEach(x=>x.classList.toggle('on',L.includes(+x.dataset.v)))};
+  const ah=box.querySelector('#nAhead');if(ah)ah.onclick=e=>{const b=e.target.closest('button');if(!b)return;setN({ahead:+b.dataset.v});ah.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
+  [['nAm','morning'],['nPm','evening']].forEach(([id,k])=>{const c=box.querySelector('#'+id);if(c)c.onchange=()=>setN({[k]:c.checked})});
+  [['nAmT','morningAt'],['nPmT','eveningAt']].forEach(([id,k])=>{const c=box.querySelector('#'+id);if(c)c.onchange=()=>{if(c.value)setN({[k]:c.value})}});
+}
+function pushGuide(){
+  const files={};
+  sheet('<h2>Supabase 设定（只做一次）<button class="x" data-close>关闭</button></h2>'+
+    '<div class="card" style="box-shadow:none;background:var(--card2)"><b>1. 跑 SQL</b><div class="hint" style="margin:6px 0">书斋那个 Supabase 项目 → SQL Editor → New query → 贴上 → Run。</div><button class="btn" data-copy="push/push.sql">复制 push.sql</button></div>'+
+    '<div class="card" style="box-shadow:none;background:var(--card2)"><b>2. 开 Edge Function</b><div class="hint" style="margin:6px 0">左边 Edge Functions → Deploy a new function → Via Editor。名字一定要填 <b>todo-push</b>，把原本的代码全删掉，贴上这个，按 Deploy。</div><button class="btn" data-copy="push/todo-push.ts">复制代码</button></div>'+
+    '<div class="card" style="box-shadow:none;background:var(--card2)"><b>3. 关掉 Verify JWT</b><div class="hint" style="margin-top:6px">进 todo-push → Details（或 Settings）→ 把 <b>Verify JWT with legacy secret</b> 关掉 → Save。<br>不关的话，通知上的按钮和每分钟的检查都会被挡掉。</div></div>'+
+    '<div class="card" style="box-shadow:none;background:var(--card2)"><b>4.（可选）看图用 Claude</b><div class="hint" style="margin-top:6px">去 console.anthropic.com 开一个 API key（要先储值，一张图大约几分钱）。回到 Supabase → Edge Functions → <b>Secrets</b> → Add：名字 <b>ANTHROPIC_API_KEY</b>，值贴 key → Save。<br>不做这步也能用，只是「📷 看图」会改用手机自己认字，比较不准。</div></div>'+
+    '<div class="hint">做完回到「设置」按 🔔 开启通知；日历在设置里贴网址。</div><div id="gMsg" class="hint"></div>',s=>{
+    s.querySelectorAll('[data-copy]').forEach(b=>{
+      const f=b.dataset.copy;fetch(f+'?v='+Date.now()).then(r=>r.ok?r.text():Promise.reject(r.status)).then(t=>files[f]=t).catch(()=>{});
+      b.onclick=async()=>{const t=files[f];const m=s.querySelector('#gMsg');if(!t){m.textContent='还在下载 '+f+'，等一秒再按（或去 GitHub repo 里打开这个文件复制）';return}
+        try{await navigator.clipboard.writeText(t);b.textContent='✓ 复制好了';setTimeout(()=>b.textContent=f.endsWith('.sql')?'复制 push.sql':'复制代码',2000)}
+        catch(e){const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='width:100%;height:140px;margin-top:8px';b.after(ta);ta.select();m.textContent='自动复制不行，框里的全选后自己复制'}};
+    });
+  });
+}
+
+/* ================= Google Calendar (via todo-push) ================= */
+const CALC=['#2F6BE0','#1E8A52','#B26A00','#7C6CF2','#C9302C','#0E8A8A'];
+function calEvents(){const c=S.items.calcache;const N=getN();return N.calShow!==false&&c&&Array.isArray(c.events)?c.events:[]}
+const evLocalDay=e=>e.ad?e.s:ymd(new Date(e.s));
+const hmOf=iso=>{const d=new Date(iso);return pad(d.getHours())+':'+pad(d.getMinutes())};
+function evOnDay(d){return calEvents().filter(e=>e.ad?(e.s<=d&&ymd(addDays(parseYmd(e.e),-1))>=d):evLocalDay(e)===d).sort((a,b)=>(b.ad-a.ad)||a.s.localeCompare(b.s))}
+function evRow(e){
+  const past=!e.ad&&Date.parse(e.e)<Date.now();
+  const m=[e.ad?'<span>全天</span>':'<span class="cal-time">'+hmOf(e.s)+'–'+hmOf(e.e)+'</span>'];
+  if(e.loc)m.push('<span>📍 '+esc(e.loc)+'</span>');
+  return '<div class="task ev'+(past?' past':'')+'" data-act="ev" data-ev="'+esc(e.id)+'"><span class="evbar" style="background:'+CALC[(e.ci||0)%CALC.length]+'"></span><div class="tbody"><div class="ttl">'+esc(e.t)+'</div><div class="meta">'+m.join('')+'</div></div></div>';
+}
+const evBlock=arr=>arr.length?'<div class="list">'+arr.map(evRow).join('')+'</div>':'';
+function evSheet(id){
+  const e=calEvents().find(x=>x.id===id);if(!e)return;
+  const day=evLocalDay(e),d=parseYmd(day);
+  sheet('<h2><span style="display:inline-block;width:12px;height:12px;border-radius:4px;background:'+CALC[(e.ci||0)%CALC.length]+'"></span>'+esc(e.t)+'<button class="x" data-close>关闭</button></h2>'+
+    '<div class="card" style="box-shadow:none;background:var(--card2)"><div>📅 '+dayLabel(day)+' · '+(d.getMonth()+1)+'月'+d.getDate()+'日 周'+WD[d.getDay()]+'</div><div style="margin-top:4px">🕐 '+(e.ad?'全天':hmOf(e.s)+' – '+hmOf(e.e))+'</div>'+
+    (e.loc?'<div style="margin-top:4px">📍 <a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(e.loc)+'" target="_blank" rel="noopener" style="color:var(--acc)">'+esc(e.loc)+'</a></div>':'')+
+    '<div class="hint" style="margin-top:6px">来自「'+esc(e.cal||'日历')+'」</div></div>'+
+    (e.desc?'<div class="field"><label>说明</label><div style="white-space:pre-wrap;font-size:15px">'+esc(e.desc)+'</div></div>':'')+
+    '<button class="btn wide" id="evTask">✅ 变成待办（可以加步骤、提醒）</button>',s=>{
+    s.querySelector('#evTask').onclick=()=>{closeSheet();openTask(null,{title:e.t,due:day,time:e.ad?null:hmOf(e.s),notes:[e.loc?'📍 '+e.loc:'',e.desc||''].filter(Boolean).join('\n')})};
+  });
+}
+async function fnCall(action,body,ms){
+  if(!SB||!S.uid)throw new Error('先登入');
+  const se=(await SB.auth.getSession()).data.session;if(!se)throw new Error('登入过期了，重新登入');
+  const r=await withTimeout(fetch(fnUrl(),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+se.access_token},body:JSON.stringify({action,...(body||{})})}),ms||30000,'服务器');
+  const j=await r.json().catch(()=>({ok:false,error:'HTTP '+r.status}));
+  if(r.status===404&&!j.error)j.error='fn404';
+  if(!j.ok){const e=new Error(j.error==='fn404'||/not found/i.test(j.error||'')?'找不到 todo-push：Edge Function 还没 Deploy（设置最下面的「Supabase 设定指南」）':j.error==='auth'&&r.status===401?'被挡住了：todo-push 的 Verify JWT 要关掉':String(j.error||r.status));e.code=j.error;throw e}
+  return j;
+}
+async function calRefresh(say){
+  say&&say('更新中…');
+  await push();
+  const j=await fnCall('cal',{},40000);
+  const c=S.items.calcache;
+  setTimeout(()=>fullSync(),400);
+  return j;
+}
+function renderCal(box){
+  if(!box)return;const N=getN(),c=S.items.calcache,errs=(c&&c.errors)||[];
+  let h='';
+  if(N.cals.length){
+    h+=N.cals.map((x,i)=>{const e=errs.find(r=>r.i===i);return '<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span style="width:12px;height:12px;border-radius:4px;flex:none;background:'+CALC[i%CALC.length]+'"></span><div style="flex:1;min-width:0"><div style="font-weight:600">'+esc(x.name||'日历 '+(i+1))+'</div><div class="hint" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(e?'<span style="color:var(--red)">⚠️ '+esc(e.error)+'</span>':esc(x.url.replace(/^https?:\/\//,'').slice(0,46))+'…')+'</div></div><button class="btn ghost" data-cdel="'+i+'" style="padding:6px 10px">删</button></div>'}).join('');
+    const n=c&&c.events?c.events.length:0;
+    h+='<div class="hint" style="margin:6px 0">'+(c&&c.at?'未来 60 天 '+n+' 个行程 · '+new Date(c.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 更新（每 15 分钟自动更新）':'还没读到，按「立即更新」')+'</div>';
+    h+='<div class="row" style="flex-wrap:wrap"><button class="btn ghost" id="cNow">立即更新</button><label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600"><input type="checkbox" id="cShow"'+(N.calShow!==false?' checked':'')+' style="width:18px;height:18px;accent-color:var(--acc)">在今天 / 即将显示</label></div>';
+    h+='<div class="hint" style="font-weight:700;margin:12px 0 6px">行程提醒（可以选好几个，要开通知才会推送）</div><div class="seg" id="cLead">'+LEADS.filter(x=>x[0]<=1440).map(([v,l])=>'<button data-v="'+v+'" class="'+(N.calLeads.includes(v)?'on':'')+'">'+(v?'提前'+l:'准时')+'</button>').join('')+'<button data-v="-1" class="'+(!N.calLeads.length?'on':'')+'">不提醒</button></div>';
+  }
+  h+='<details style="margin-top:10px"'+(N.cals.length?'':' open')+'><summary style="font-weight:700;color:var(--acc);cursor:pointer">＋ 加一个日历</summary>'+
+    '<div class="tip">怎么拿网址：电脑开 calendar.google.com（手机要用浏览器的「电脑版网站」）→ 左边日历名字旁的 ⋮ → <b>设置和共享</b> → 拉到最下面「集成日历」→ 复制 <b>iCal 格式的私人网址</b>（basic.ics 结尾那条，不是公开的那条）。<br>想看好几个日历（工作、IoT 课…）就每个都加一次。</div>'+
+    '<div class="field"><input type="url" id="cUrl" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"></div><div class="field"><input type="text" id="cName" placeholder="名字（可以不填），例如：我的日历"></div><button class="btn" id="cAdd">加进去</button></details><div id="cMsg" class="hint" style="margin-top:8px"></div>';
+  box.innerHTML=h;
+  const msg=(t,bad)=>{const m=box.querySelector('#cMsg');m.innerHTML=bad?'<div class="err-box">'+esc(t)+'</div>':esc(t)};
+  const run=async()=>{try{const j=await calRefresh(msg);const t=j.errors&&j.errors.length?'有 '+j.errors.length+' 个日历读不到，看红字':'读到 '+j.n+' 个行程 ✓';msg(t);setTimeout(()=>{renderCal(box);render();toast(t)},900)}catch(e){msg(e.message||String(e),1)}};
+  const add=box.querySelector('#cAdd');add.onclick=async()=>{
+    let u=box.querySelector('#cUrl').value.trim().replace(/^webcal:\/\//i,'https://');const nm=box.querySelector('#cName').value.trim();
+    if(!/^https:\/\/\S+$/.test(u)){msg('网址要 https:// 开头',1);return}
+    if(/\/public\/basic\.ics/.test(u)&&!confirm('这是「公开网址」，要日历设成公开才读得到。确定不用「私人网址」吗？'))return;
+    if(getN().cals.some(x=>x.url===u)){msg('这个日历加过了',1);return}
+    setN({cals:[...getN().cals,{url:u,name:nm||null}]});add.disabled=true;await run();add.disabled=false};
+  box.querySelectorAll('[data-cdel]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.cdel,x=getN().cals[i];if(!confirm('不再读「'+(x.name||'日历 '+(i+1))+'」？（不会动到你的 Google 日历）'))return;setN({cals:getN().cals.filter((_,k)=>k!==i)});renderCal(box);run()});
+  const now=box.querySelector('#cNow');if(now)now.onclick=run;
+  const sh=box.querySelector('#cShow');if(sh)sh.onchange=()=>{setN({calShow:sh.checked});render()};
+  const cl=box.querySelector('#cLead');if(cl)cl.onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;let L=getN().calLeads.slice();if(v<0)L=[];else L=L.includes(v)?L.filter(x=>x!==v):[...L,v];setN({calLeads:L});cl.querySelectorAll('button').forEach(x=>{const xv=+x.dataset.v;x.classList.toggle('on',xv<0?!L.length:L.includes(xv))})};
+}
+
+/* ================= photo → to-dos ================= */
+function pickPhoto(preList){
+  const inp=document.createElement('input');inp.type='file';inp.accept='image/*';
+  inp.onchange=()=>{const f=inp.files&&inp.files[0];if(f)readPhoto(f,preList)};inp.click();
+}
+async function shrink(file,max){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('读不到这张图'));i.src=url});
+    const k=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+    const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c;
+  }finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
+}
+async function readPhoto(file,preList){
+  let canvas;try{canvas=await shrink(file,1568)}catch(e){toast(e.message);return}
+  const data=canvas.toDataURL('image/jpeg',0.85);
+  let hint='';
+  const s=sheet('<h2>📷 看图建待办<button class="x" data-close>取消</button></h2><img class="thumb" src="'+data+'"><div class="field"><input type="text" id="phHint" placeholder="补充一句（可以不填），例：只要考试的日期"></div><div class="row"><button class="btn wide" id="phGo">开始看</button></div><div id="phMsg" class="hint" style="margin-top:10px"></div><div class="bar-prog" id="phBar" hidden><i></i></div>');
+  const msg=(t,bad)=>{const m=s.querySelector('#phMsg');if(m)m.innerHTML=bad?'<div class="err-box">'+esc(t)+'</div>':esc(t)};
+  const bar=p=>{const b=s.querySelector('#phBar');if(!b)return;b.hidden=false;b.firstChild.style.width=Math.round(p*100)+'%'};
+  s.querySelector('#phGo').onclick=async()=>{
+    const go=s.querySelector('#phGo');go.disabled=true;hint=s.querySelector('#phHint').value.trim();
+    const d=new Date();
+    if(SB&&S.uid&&navigator.onLine){
+      msg('Claude 在看图…（大概 5–15 秒）');bar(.3);
+      try{
+        const j=await fnCall('ai',{image:data,today:TODAY(),dow:'周'+WD[d.getDay()],lists:lists().map(l=>l.name),hint},60000);
+        bar(1);reviewItems(j.items||[],{summary:j.summary,thumb:data,preList,how:'Claude'});return;
+      }catch(e){
+        if(e.code!=='nokey'){msg((e.message||String(e))+'。改用手机自己认字（比较慢，准确度普通）…');}
+        else msg('还没设 Claude 的 API key，改用手机自己认字（免费，准确度普通）…');
+      }
+    }else msg('没网络或没登入，用手机自己认字…');
+    try{const items=await ocrItems(canvas,p=>bar(p),t=>msg(t));reviewItems(items,{thumb:data,preList,how:'ocr'})}
+    catch(e){msg('认不出来：'+(e.message||e),1);go.disabled=false}
+  };
+}
+let tessP=null;
+function loadTess(){return tessP||(tessP=new Promise((res,rej)=>{if(window.Tesseract)return res(window.Tesseract);const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=()=>res(window.Tesseract);sc.onerror=()=>{tessP=null;rej(new Error('下载认字程序失败（要网络）'))};document.head.appendChild(sc)}))}
+async function ocrItems(canvas,prog,say){
+  const Tess=await loadTess();say('第一次要下载中文字库（大约 20MB），之后就快了…');
+  const w=await Tess.createWorker('chi_sim+eng',1,{logger:m=>{if(m.status==='recognizing text'){say('认字中…');prog(.4+.6*m.progress)}else if(/loading/.test(m.status))prog(.4*(m.progress||0))}});
+  try{
+    const {data:{text}}=await w.recognize(canvas);
+    const raw=String(text||'').replace(/[ \t]+/g,' ').replace(/(?<=[一-鿿]) (?=[一-鿿])/g,'').trim();
+    if(!raw)return [];
+    const lines=raw.split(/\n+/).map(x=>x.trim()).filter(x=>x.length>1);
+    let due=null,time=null;for(const l of lines){const p=parseQuick(l);if(!due&&p.due)due=p.due;if(!time&&p.time)time=p.time;if(due&&time)break}
+    const title=(lines.find(l=>l.length>=2&&l.length<=40&&!/^\d+$/.test(l))||lines[0]||'').slice(0,60);
+    return [{title,due,time,notes:raw.slice(0,800),pri:0,list:null}];
+  }finally{try{await w.terminate()}catch(e){}}
+}
+function reviewItems(items,o){
+  const ls=lists();
+  const its=items.map(x=>({...x,on:true,listId:(x.list&&(ls.find(l=>l.name.toLowerCase()===String(x.list).toLowerCase())||{}).id)||(o.preList?o.preList.id:null)}));
+  const opts=v=>'<option value="">📥 没分类</option>'+ls.map(l=>'<option value="'+l.id+'"'+(v===l.id?' selected':'')+'>'+esc(l.emoji+' '+l.name)+'</option>').join('');
+  const s=sheet('<h2>看到这些'+(its.length?' ('+its.length+')':'')+'<button class="x" data-close>取消</button></h2>'+
+    (o.summary?'<div class="hint">'+esc(o.summary)+'</div>':'')+(o.how==='ocr'?'<div class="tip">这是手机自己认的字，日期和标题可能不准，加之前看一下。设了 Claude API key 会准很多。</div>':'')+
+    (its.length?'':'<div class="card empty"><span class="e">🤷</span><b>图里看不出要做什么</b>换一张清楚一点的，或者自己打吧</div>')+
+    its.map((x,i)=>'<div class="rv" data-i="'+i+'"><div class="row"><input type="checkbox" data-k="on" checked style="width:20px;height:20px;accent-color:var(--acc)"><input type="text" data-k="title" value="'+esc(x.title)+'"></div>'+
+      '<div class="row" style="margin-top:8px"><input type="date" data-k="due" value="'+(x.due||'')+'" style="flex:1.3"><input type="time" data-k="time" value="'+(x.time||'')+'" style="flex:1"></div>'+
+      '<div class="row" style="margin-top:8px"><select data-k="listId" style="flex:1;border:1.5px solid var(--line);background:var(--card2);border-radius:11px;padding:8px">'+opts(x.listId)+'</select>'+(x.pri?'<span class="pill '+(x.pri===3?'red':x.pri===2?'amber':'')+'">'+'❗'.repeat(x.pri)+'</span>':'')+'</div>'+
+      (x.notes?'<div class="hint" style="margin-top:6px;white-space:pre-wrap;max-height:90px;overflow:auto">'+esc(x.notes)+'</div>':'')+'</div>').join('')+
+    (its.length?'<button class="btn wide" id="rvGo" style="margin-top:6px">加进去</button>':''),s=>{
+    s.addEventListener('input',e=>{const el=e.target.closest('[data-k]');if(!el)return;const box=el.closest('.rv'),x=its[+box.dataset.i],k=el.dataset.k;x[k]=k==='on'?el.checked:el.value;if(k==='on')box.classList.toggle('off',!el.checked)});
+    s.addEventListener('change',e=>{const el=e.target.closest('select[data-k]');if(el)its[+el.closest('.rv').dataset.i].listId=el.value||null});
+    const go=s.querySelector('#rvGo');if(go)go.onclick=()=>{
+      const pick=its.filter(x=>x.on&&String(x.title).trim());if(!pick.length){toast('一个都没勾');return}
+      pick.forEach(x=>addTask({title:String(x.title).trim(),due:x.due||null,time:x.time||null,notes:x.notes||'',pri:x.pri||0,list:x.listId||null}));
+      closeSheet();render();toast('加了 '+pick.length+' 件');
+    };
+  });
+}
+
 /* ================= login ================= */
 function showAuth(mode){
   const setup=mode==='setup';let signUp=false;
@@ -737,6 +1035,8 @@ function showAuth(mode){
 }
 
 applyTheme();connect();
+(function(){const q=new URLSearchParams(location.search),id=q.get('task'),ev=q.get('event');if(id||ev){history.replaceState(null,'',location.pathname);setTimeout(()=>{if(id&&S.items[id])openTask(id);if(ev)evSheet(ev)},500)}})();
+navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',e=>{const d=e.data||{};if(d.type==='open-url'&&d.url){try{const q=new URL(d.url).searchParams,id=q.get('task'),ev=q.get('event');closeSheet();if(id&&S.items[id])openTask(id);else if(ev)evSheet(ev)}catch(x){}}if(d.type==='sync')fullSync()});
 </script>
 </body>
 </html>
