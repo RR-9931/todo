@@ -163,6 +163,37 @@ nav .badge{position:absolute;margin-left:22px;margin-top:-2px;background:var(--r
 .ok-msg{color:var(--green)}
 .confetti{position:fixed;pointer-events:none;z-index:70;width:8px;height:12px;border-radius:2px;top:0;left:0}
 
+/* notes */
+.task.note .nicon{flex:none;width:26px;height:26px;display:grid;place-items:center;font-size:20px;margin-top:1px}
+.task.note.past .ttl{color:var(--ink2)}
+.task.ghost{opacity:.55}
+/* month view */
+.mhead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.mhead b{font-size:18px;min-width:108px;text-align:center}
+.mhead .chip,.mhead .seg button{white-space:nowrap;padding:7px 11px}.mhead .seg{flex-wrap:nowrap;gap:5px}
+@media (max-width:420px){.mhead{gap:6px}.mhead b{font-size:16px;min-width:0}.mhead .nav{width:34px;height:34px}}
+.mhead .nav{width:38px;height:38px;border-radius:12px;background:var(--card);box-shadow:var(--shadow);font-size:20px;color:var(--ink)}
+.mgrid{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:8px 6px 10px;touch-action:pan-y}
+.mwk,.mdays{display:grid;grid-template-columns:repeat(7,1fr)}
+.mwk span{text-align:center;font-size:12px;font-weight:700;color:var(--ink2);padding:2px 0 6px}
+.mc{display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 1px 4px;border-radius:14px;min-height:60px;min-width:0}
+.mc .dn{font-size:15px;font-weight:600;width:28px;height:28px;display:grid;place-items:center;border-radius:50%}
+.mc .lu{font-size:10px;color:var(--ink2);line-height:1.1;white-space:nowrap}
+.mc .lu.m{color:var(--acc);font-weight:700}
+.mc .dots{display:flex;gap:3px;flex-wrap:wrap;justify-content:center;max-width:100%;margin-top:2px;min-height:7px}
+.mc .dots i{width:7px;height:7px;border-radius:50%;display:block}
+.mc .dots i.ring{background:transparent!important;border:2px solid var(--acc);width:7px;height:7px}
+.mc .dots em{font-size:9px;font-style:normal;color:var(--ink2);line-height:7px}
+.mc .lbl{display:none}
+.mc.oth{opacity:.38}
+.mc.today .dn{background:var(--acc);color:var(--on-acc)}
+.mc.sel{background:var(--acc-soft)}
+.mc.hol .dn{color:var(--red)}
+.mc.today.hol .dn{color:var(--on-acc)}
+@media (min-width:560px){.mc{min-height:86px;align-items:stretch}.mc .dn{align-self:center}.mc .lu{align-self:center}.mc .lbl{display:block;font-size:11px;line-height:1.25;padding:1px 4px;border-radius:5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;color:#fff}.mc .lbl.t{background:var(--acc-soft);color:var(--acc)}.mc .lbl.n{background:var(--amber-soft);color:var(--amber)}.mc .dots{display:none}}
+.dayhead{display:flex;align-items:center;gap:8px;margin:16px 4px 8px}
+.dayhead b{font-size:16px}
+.dayhead .hint{flex:1}
 /* calendar events */
 .task.ev .evbar{flex:none;width:6px;align-self:stretch;border-radius:4px;margin:2px 10px 2px 10px}
 .task.ev{padding-left:4px}
@@ -196,7 +227,7 @@ nav .badge{position:absolute;margin-left:22px;margin-top:-2px;background:var(--r
 <button class="fab" id="fab" aria-label="加待办">+</button>
 <nav><div class="in">
   <button data-tab="today"><span class="ic">☀️</span>今天<span class="badge" id="lateBadge" hidden></span></button>
-  <button data-tab="up"><span class="ic">📅</span>即将</button>
+  <button data-tab="up"><span class="ic">📅</span>日历</button>
   <button data-tab="lists"><span class="ic">🗂️</span>清单</button>
   <button data-tab="done"><span class="ic">🏆</span>战绩</button>
 </div></nav>
@@ -242,19 +273,21 @@ window.addEventListener('storage',e=>{if(e.key==='mm-theme')applyTheme()});
 const KEY='todo:v1';
 const S=(()=>{const s=LS.get(KEY,{});return{items:s.items||{},ver:s.ver||{},dirty:s.dirty||{},dels:s.dels||[],uid:s.uid||''}})();
 let tab=LS.get('todo:tab','today'),openList=null,query='';
+let calMode=LS.get('todo:calmode','month'),calMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),selDay=null;
 let saveT=null;
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>LS.set(KEY,S),60)}
 function saveNow(){clearTimeout(saveT);LS.set(KEY,S)}
 const tasks=()=>Object.values(S.items).filter(x=>x.type==='task');
 const lists=()=>Object.values(S.items).filter(x=>x.type==='list').sort((a,b)=>(a.order||0)-(b.order||0)||String(a.name).localeCompare(b.name));
-const NDEF={on:true,leads:[0],morning:true,morningAt:'08:00',ahead:2,evening:true,eveningAt:'21:00',tz:480,calLeads:[10],cals:[],calShow:true};
+const NDEF={on:true,leads:[0],noteLeads:[1440,0],morning:true,morningAt:'08:00',ahead:2,evening:true,eveningAt:'21:00',tz:480,calLeads:[10],cals:[],calShow:true};
 const asList=(v,d)=>v==null?d:Array.isArray(v)?v.map(Number).filter(n=>!isNaN(n)):[Number(v)].filter(n=>!isNaN(n));
-function getN(){const st=S.items.settings,n={...NDEF,...((st&&st.notif)||{})};n.leads=asList(n.leads!=null?n.leads:n.lead,[0]);n.calLeads=asList(n.calLeads,[10]);n.cals=Array.isArray(n.cals)?n.cals:[];delete n.lead;return n}
-function setN(patch){const st=S.items.settings||{id:'settings',type:'settings'};const before=JSON.stringify(getN().leads);put({...st,notif:{...getN(),...patch,tz:-new Date().getTimezoneOffset()}});if(JSON.stringify(getN().leads)!==before||patch.on)tasks().filter(t=>!t.done&&t.time&&t.remind==null).forEach(t=>put(t))}
-function leadsOf(t){return t.remind==='off'?[]:t.remind!=null?asList(t.remind,[]):getN().leads}
+function getN(){const st=S.items.settings,n={...NDEF,...((st&&st.notif)||{})};n.leads=asList(n.leads!=null?n.leads:n.lead,[0]);n.noteLeads=asList(n.noteLeads,[1440,0]);n.calLeads=asList(n.calLeads,[10]);n.cals=Array.isArray(n.cals)?n.cals:[];delete n.lead;return n}
+function setN(patch){const st=S.items.settings||{id:'settings',type:'settings'};const before=JSON.stringify(getN().leads);put({...st,notif:{...getN(),...patch,tz:-new Date().getTimezoneOffset()}});if(JSON.stringify(getN().leads)!==before||patch.on||'noteLeads' in patch||'morningAt' in patch)tasks().filter(t=>!t.done&&t.due).forEach(t=>put(t))}
+const isNote=t=>t&&t.kind==='note';
+function leadsOf(t){return t.remind==='off'?[]:t.remind!=null?asList(t.remind,[]):isNote(t)?getN().noteLeads:t.time?getN().leads:[]}
 function calcReminds(t){
-  if(t.done||!t.due||!t.time)return [];
-  const [y,m,d]=t.due.split('-').map(Number),[h,mi]=t.time.split(':').map(Number),at=new Date(y,m-1,d,h,mi).getTime();
+  if(t.done||!t.due)return [];
+  const [y,m,d]=t.due.split('-').map(Number),[h,mi]=String(t.time||getN().morningAt||'08:00').split(':').map(Number),at=new Date(y,m-1,d,h,mi).getTime();
   return [...new Set(leadsOf(t))].sort((a,b)=>b-a).map(l=>new Date(at-l*60000).toISOString());
 }
 const LEADS=[[0,'准时'],[5,'5分'],[10,'10分'],[15,'15分'],[30,'30分'],[60,'1小时'],[120,'2小时'],[180,'3小时'],[1440,'1天'],[2880,'2天'],[10080,'1周']];
@@ -314,8 +347,10 @@ function parseQuick(input){
   });
   if(r.time){const [h,mm]=r.time.split(':');r.time=pad(+h%24)+':'+pad(+mm%60)}
   if(r.time&&!r.due){const now=new Date();const [h,mm]=r.time.split(':').map(Number);r.due=(h*60+mm<now.getHours()*60+now.getMinutes())?addDays(T,1):T}
-  if(r.repeat&&!r.due){r.due=r.repeat==='weekday'?nextWorkday(T,true):T}
+  if(/^\s*(记事|📌)\s*[:：]?/.test(t)){t=t.replace(/^\s*(记事|📌)\s*[:：]?/,' ');r.kind='note'}
+  if(/生日|birthday|纪念日|周年|anniversary/i.test(t)){r.kind='note';if(!r.repeat&&/生日|birthday|纪念日|周年|anniversary/i.test(t))r.repeat='year'}
   r.title=t.replace(/\s+/g,' ').trim();
+  if(r.repeat&&!r.due&&r.repeat!=='year'){r.due=r.repeat==='weekday'?nextWorkday(T,true):T}
   r.due=r.due?ymd(r.due):null;
   delete r._eve;delete r._morn;return r;
 }
@@ -350,11 +385,11 @@ function findOrMakeList(name){
   const l={id:uid('l'),type:'list',name:n,emoji:'📌',order:lists().length,created:Date.now()};put(l);return l.id;
 }
 function addTask(p){
-  const t={id:uid('t'),type:'task',remind:p.remind!=null?p.remind:null,title:p.title,notes:p.notes||'',due:p.due||null,time:p.time||null,pri:p.pri||0,list:p.list||null,repeat:p.repeat||null,subs:[],done:false,doneAt:null,created:Date.now()};
+  const t={id:uid('t'),type:'task',kind:p.kind==='note'?'note':'task',remind:p.remind!=null?p.remind:null,title:p.title,notes:p.notes||'',due:p.due||null,time:p.time||null,pri:p.pri||0,list:p.list||null,repeat:p.repeat||null,subs:[],done:false,doneAt:null,created:Date.now()};
   if(t.repeat==='month'&&t.due)t.repDay=parseYmd(t.due).getDate();
   put(t);return t;
 }
-let lastUndo=null;
+let lastUndo=null,kindSel=null;
 function complete(id,el){
   const t=S.items[id];if(!t)return;
   const before=JSON.parse(JSON.stringify(t));
@@ -379,7 +414,17 @@ function uncomplete(id){const t=S.items[id];if(!t)return;t.done=false;t.doneAt=n
 
 /* ================= rendering ================= */
 const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const noteIcon=s=>/生日|birthday/i.test(s)?'🎂':/结婚|婚礼|wedding|纪念日|周年|anniversary/i.test(s)?'💍':'📌';
+function noteRow(t,opt={}){
+  const l=listOf(t),T=TODAY(),m=[];
+  if(t.due&&!opt.noDate){const past=t.due<T;m.push('<span class="'+(t.due===T?'today':'')+'">'+(past?'已过 · ':'')+dayLabel(t.due)+(t.time?' '+t.time:'')+'</span>')}else if(t.time)m.push('<span>🕐 '+t.time+'</span>');
+  if(t.repeat)m.push('<span>🔁 '+REP[t.repeat]+'</span>');
+  if(l&&!opt.noList)m.push('<span>'+esc(l.emoji||'📌')+' '+esc(l.name)+'</span>');
+  if(t.notes)m.push('<span>📝</span>');
+  return '<div class="task note'+(t.due&&t.due<T&&!t.repeat?' past':'')+(opt.ghost?' ghost':'')+'" data-id="'+t.id+'"><span class="nicon">'+noteIcon(t.title)+'</span><div class="tbody" data-act="open"><div class="ttl">'+esc(t.title)+'</div>'+(m.length?'<div class="meta">'+m.join('')+'</div>':'')+'</div></div>';
+}
 function taskRow(t,opt={}){
+  if(isNote(t))return noteRow(t,opt);
   const l=listOf(t),T=TODAY();
   const m=[];
   if(t.due&&!opt.noDate){const late=!t.done&&t.due<T;m.push('<span class="'+(late?'late':t.due===T?'today':'')+'">'+(late?'⏰ ':'📅 ')+dayLabel(t.due)+(t.time?' '+t.time:'')+'</span>')}
@@ -389,14 +434,16 @@ function taskRow(t,opt={}){
   if(t.subs&&t.subs.length)m.push('<span>☑️ '+t.subs.filter(s=>s.done).length+'/'+t.subs.length+'</span>');
   if(t.notes)m.push('<span>📝</span>');
   if(t.done&&t.doneAt)m.push('<span>✓ '+dayLabel(ymd(new Date(t.doneAt)))+'</span>');
-  return '<div class="task'+(t.done?' done':'')+'" data-id="'+t.id+'"><button class="cb'+(t.pri&&!t.done?' p'+t.pri:'')+'" data-act="toggle" aria-label="完成">'+CHECK+'</button><div class="tbody" data-act="open"><div class="ttl">'+(t.pri===3&&!t.done?'🔥 ':'')+esc(t.title)+'</div>'+(m.length?'<div class="meta">'+m.join('')+'</div>':'')+'</div></div>';
+  if(opt.ghost)m.unshift('<span>🔁 下一次</span>');
+  return '<div class="task'+(t.done?' done':'')+(opt.ghost?' ghost':'')+'" data-id="'+t.id+'"><button class="cb'+(t.pri&&!t.done?' p'+t.pri:'')+'" data-act="toggle" aria-label="完成">'+CHECK+'</button><div class="tbody" data-act="open"><div class="ttl">'+(t.pri===3&&!t.done?'🔥 ':'')+esc(t.title)+'</div>'+(m.length?'<div class="meta">'+m.join('')+'</div>':'')+'</div></div>';
 }
 const block=(arr,opt)=>arr.length?'<div class="list">'+arr.map(t=>taskRow(t,opt)).join('')+'</div>':'';
 const empty=(e,b,s)=>'<div class="card empty"><span class="e">'+e+'</span><b>'+b+'</b>'+s+'</div>';
 
 function render(){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  const T=TODAY(),all=tasks(),open=all.filter(t=>!t.done);
+  rollNotes();
+  const T=TODAY(),all=tasks(),open=all.filter(t=>!t.done&&!isNote(t)),notes=all.filter(isNote);
   const late=open.filter(t=>t.due&&t.due<T);
   const lb=$('#lateBadge');lb.hidden=!late.length;lb.textContent=late.length;
   const V=$('#view');let h='';
@@ -409,24 +456,31 @@ function render(){
     const line=!tot?'今天还没排事情':pct===1?'全部搞定，今天你是人':late.length?'还有 '+late.length+' 件逾期的，别装没看到':pct===0?'一件都还没做，加油啊':pct<.5?'才开始，别停':'过半了，冲';
     h+='<div class="card hero"><div class="ring"><svg width="76" height="76"><circle class="bgc" cx="38" cy="38" r="32" fill="none" stroke-width="9"/><circle class="fg" cx="38" cy="38" r="32" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="'+C+'" stroke-dashoffset="'+C+'" data-off="'+(C*(1-pct))+'"/></svg><b>'+doneToday.length+'/'+tot+'</b></div><div><div class="t1">'+line+'</div><div class="t2">逾期 '+late.length+' · 今天剩 '+today.length+' · 已做 '+doneToday.length+'</div></div></div>';
     const evT=evOnDay(T);if(evT.length)h+='<div class="sec">📆 今天的行程 <span class="n">'+evT.length+'</span></div>'+evBlock(evT);
+    const soon=ymd(addDays(todayD(),3)),nt=notes.filter(t=>t.due&&t.due>=T&&t.due<=soon).sort(sortTasks);
+    if(nt.length)h+='<div class="sec">📌 这几天记得 <span class="n">'+nt.length+'</span></div>'+block(nt);
     if(late.length)h+='<div class="sec red">⏰ 逾期 <span class="n">'+late.length+'</span><button data-act="movelate">全部挪到今天</button></div>'+block(late.sort(sortTasks));
     if(today.length)h+='<div class="sec">☀️ 今天 <span class="n">'+today.length+'</span></div>'+block(today,{noDate:true});
-    if(!late.length&&!today.length&&!evT.length)h+=empty(doneToday.length?'🎉':'🛋️',doneToday.length?'今天的全清了':'今天没事做？骗谁啊','按右下角 + 加一件，例如「明天下午3点 交报告 #工作 !!」');
+    if(!late.length&&!today.length&&!evT.length&&!nt.length)h+=empty(doneToday.length?'🎉':'🛋️',doneToday.length?'今天的全清了':'今天没事做？骗谁啊','按右下角 + 加一件，例如「明天下午3点 交报告 #工作 !!」');
     const inbox=open.filter(t=>!t.due).sort(sortTasks);
     if(inbox.length)h+='<div class="sec">📥 没定日期 <span class="n">'+inbox.length+'</span></div>'+block(inbox.slice(0,5))+(inbox.length>5?'<div class="hint" style="margin:8px 6px">还有 '+(inbox.length-5)+' 件，在「即将」最下面</div>':'');
     if(doneToday.length)h+='<div class="sec">✅ 今天做完的 <span class="n">'+doneToday.length+'</span></div>'+block(doneToday,{noDate:true});
   }
   else if(tab==='up'){
-    $('#title').innerHTML='即将<span class="sub">接下来 14 天</span>';
-    const groups={};open.filter(t=>t.due&&t.due>=T).forEach(t=>{(groups[t.due]=groups[t.due]||[]).push(t)});
-    const end=ymd(addDays(todayD(),14));let any=false;
-    for(let i=0;i<14;i++){const k=ymd(addDays(todayD(),i)),ev=evOnDay(k),g=groups[k]||[];if(g.length||ev.length){any=true;const d=parseYmd(k);h+='<div class="sec">'+(i<3?dayLabel(k)+' · ':'')+(d.getMonth()+1)+'月'+d.getDate()+'日 周'+WD[d.getDay()]+' <span class="n">'+(g.length+ev.length)+'</span></div>'+evBlock(ev)+(ev.length&&g.length?'<div style="height:8px"></div>':'')+block(g.sort(sortTasks),{noDate:true})}}
-    const later=open.filter(t=>t.due&&t.due>=end).sort(sortTasks);
-    if(later.length){any=true;h+='<div class="sec">🔭 以后 <span class="n">'+later.length+'</span></div>'+block(later)}
-    if(late.length){any=true;h='<div class="sec red">⏰ 逾期 <span class="n">'+late.length+'</span><button data-act="movelate">全部挪到今天</button></div>'+block(late.sort(sortTasks))+h}
-    const inbox=open.filter(t=>!t.due).sort(sortTasks);
-    if(inbox.length){any=true;h+='<div class="sec">📥 没定日期 <span class="n">'+inbox.length+'</span></div>'+block(inbox)}
-    if(!any)h=empty('🏝️','两个礼拜都没安排','你是真的闲，还是忘了写？');
+    const seg='<div class="seg" id="calMode" style="margin-left:auto"><button data-act="cm" data-v="month" class="'+(calMode==='month'?'on':'')+'">月</button><button data-act="cm" data-v="list" class="'+(calMode==='list'?'on':'')+'">列表</button></div>';
+    if(calMode==='month'){h+=monthView(seg,all)}
+    else{
+      $('#title').innerHTML='日历<span class="sub">接下来 30 天</span>';
+      h+='<div class="row" style="margin-bottom:6px">'+seg+'</div>';
+      const groups={};all.filter(t=>!t.done&&t.due&&t.due>=T).forEach(t=>{(groups[t.due]=groups[t.due]||[]).push(t)});
+      const end=ymd(addDays(todayD(),30));let any=false;
+      if(late.length){any=true;h+='<div class="sec red">⏰ 逾期 <span class="n">'+late.length+'</span><button data-act="movelate">全部挪到今天</button></div>'+block(late.sort(sortTasks))}
+      for(let i=0;i<30;i++){const k=ymd(addDays(todayD(),i)),ev=evOnDay(k),g=groups[k]||[];if(g.length||ev.length){any=true;const d=parseYmd(k);h+='<div class="sec">'+(i<3?dayLabel(k)+' · ':'')+(d.getMonth()+1)+'月'+d.getDate()+'日 周'+WD[d.getDay()]+' <span class="n">'+(g.length+ev.length)+'</span></div>'+evBlock(ev)+(ev.length&&g.length?'<div style="height:8px"></div>':'')+block(g.sort((a,b)=>isNote(b)-isNote(a)||sortTasks(a,b)),{noDate:true})}}
+      const later=all.filter(t=>!t.done&&t.due&&t.due>=end).sort(sortTasks);
+      if(later.length){any=true;h+='<div class="sec">🔭 以后 <span class="n">'+later.length+'</span></div>'+block(later)}
+      const inbox=all.filter(t=>!t.done&&!t.due).sort(sortTasks);
+      if(inbox.length){any=true;h+='<div class="sec">📥 没定日期 <span class="n">'+inbox.length+'</span></div>'+block(inbox)}
+      if(!any)h+=empty('🏝️','一个月都没安排','你是真的闲，还是忘了写？');
+    }
   }
   else if(tab==='lists'){
     if(openList){
@@ -466,7 +520,7 @@ function render(){
     const recent=dn.sort((a,b)=>b.doneAt-a.doneAt).slice(0,40);
     if(recent.length)h+='<div class="sec">最近做完的</div>'+block(recent);
   }
-  V.innerHTML=h;
+  V.innerHTML=h;bindSwipe();
   requestAnimationFrame(()=>{
     V.querySelectorAll('.fg[data-off]').forEach(c=>c.style.strokeDashoffset=c.dataset.off);
     V.querySelectorAll('[data-count]').forEach(countUp);
@@ -484,6 +538,12 @@ $('#view').onclick=e=>{
     case 'toggle':{const t=S.items[id];if(!t)return;if(t.done)uncomplete(id);else complete(id,row);break}
     case 'open':openTask(id);break;
     case 'ev':evSheet(a.dataset.ev);break;
+    case 'cm':calMode=a.dataset.v;LS.set('todo:calmode',calMode);render();break;
+    case 'mprev':calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()-1,1);render();break;
+    case 'mnext':calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()+1,1);render();break;
+    case 'mtoday':calMonth=new Date(todayD().getFullYear(),todayD().getMonth(),1);selDay=TODAY();render();break;
+    case 'mday':{selDay=a.dataset.d;const d=parseYmd(selDay);if(d.getMonth()!==calMonth.getMonth())calMonth=new Date(d.getFullYear(),d.getMonth(),1);render();const p=$('#dayPanel');if(p&&p.getBoundingClientRect().top>innerHeight*.75)p.scrollIntoView({behavior:REDUCED?'auto':'smooth',block:'start'});break}
+    case 'addday':quickAdd(a.dataset.d);break;
     case 'movelate':{const T=TODAY();tasks().filter(t=>!t.done&&t.due&&t.due<T).forEach(t=>{t.due=T;put(t)});toast('全挪到今天了。今天再不做就没得挪了');render();break}
     case 'openlist':if(a.dataset.id==='__none'){openNoList();break}openList=a.dataset.id;window.scrollTo(0,0);render();break;
     case 'back':openList=null;render();break;
@@ -511,16 +571,20 @@ function sheet(html,setup){
 function closeSheet(){$('#layer').innerHTML=''}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 
-function quickAdd(){
+function quickAdd(preDue){
   const preList=tab==='lists'&&openList?S.items[openList]:null;
   sheet('<h2>加一件 <i class="info" data-tip="直接打一句话，我会自己看懂：<br>• 日期：<code>今天</code> <code>明天</code> <code>后天</code> <code>周五</code> <code>下周一</code> <code>25号</code> <code>12月25日</code> <code>25/12</code> <code>3天后</code> <code>月底</code><br>• 时间：<code>下午3点</code> <code>3点半</code> <code>15:30</code><br>• 清单：<code>#工作</code>（没有的话自动开一个）<br>• 重要：<code>!</code> <code>!!</code> <code>!!!</code><br>• 重复：<code>每天</code> <code>工作日</code> <code>每周五</code> <code>每月15号</code>">i</i><button class="x" data-close>取消</button></h2>'+
     '<input class="qin" id="qin" placeholder="例：明天下午3点 交报告 #工作 !!" enterkeyhint="done" autocomplete="off">'+
-    '<div class="pre" id="pre"></div>'+
+    '<div class="pre" id="pre"></div>'+'<div class="seg" id="qKind" style="margin-top:4px"><button data-k="task">✅ 待办（要打勾）</button><button data-k="note">📌 记事（只提醒）</button></div>'+
     '<div class="row" style="margin-top:8px"><button class="btn ghost" id="qMore">详细设定</button><button class="btn ghost" id="qPic" aria-label="看图">📷 看图</button><span style="flex:1"></span><button class="btn" id="qGo" disabled>加进去</button></div>'+
     '<div class="hint" style="margin-top:10px">打完按 Enter 可以连续加。</div>',s=>{
     const inp=s.querySelector('#qin'),pre=s.querySelector('#pre'),go=s.querySelector('#qGo');
+    let kindAuto=true;
     const upd=()=>{
       const p=parseQuick(inp.value);const c=[];
+      if(kindAuto)kindSel=p.kind==='note'?'note':'task';
+      s.querySelectorAll('#qKind button').forEach(b=>b.classList.toggle('on',b.dataset.k===kindSel));
+      if(preDue&&!p.due)c.push('<span class="pill">📅 '+dayLabel(preDue)+'</span>');
       if(p.due)c.push('<span class="pill'+(p.due<TODAY()?' red':'')+'">📅 '+dayLabel(p.due)+(p.time?' '+p.time:'')+'</span>');else if(p.time)c.push('<span class="pill">🕐 '+p.time+'</span>');
       if(p.repeat)c.push('<span class="pill">🔁 '+REP[p.repeat]+'</span>');
       if(p.listName)c.push('<span class="pill">'+(lists().some(l=>l.name.toLowerCase()===p.listName.toLowerCase())?'🗂️ ':'🆕 ')+esc(p.listName)+'</span>');
@@ -532,14 +596,15 @@ function quickAdd(){
     const commit=()=>{
       const p=parseQuick(inp.value);if(!p.title)return false;
       const list=p.listName?findOrMakeList(p.listName):preList?preList.id:null;
-      const due=p.due||(tab==='today'&&!preList&&!p.listName?TODAY():null);
-      addTask({...p,due,list});inp.value='';upd();render();
+      const due=p.due||preDue||(tab==='today'&&!preList&&!p.listName?TODAY():null);
+      addTask({...p,kind:kindSel==='note'?'note':p.kind||'task',due,list});inp.value='';kindSel=null;kindAuto=true;upd();render();
       toast('加好了'+(due?'：'+dayLabel(due)+(p.time?' '+p.time:''):'（没日期）'));return true;
     };
+    s.querySelector('#qKind').onclick=e=>{const b=e.target.closest('button');if(!b)return;kindSel=b.dataset.k;kindAuto=false;upd()};
     inp.oninput=upd;inp.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();commit()}};
     go.onclick=()=>{if(commit())closeSheet()};
     s.querySelector('#qPic').onclick=()=>pickPhoto(preList);
-    s.querySelector('#qMore').onclick=()=>{const p=parseQuick(inp.value);const list=p.listName?findOrMakeList(p.listName):preList?preList.id:null;closeSheet();openTask(null,{...p,list,due:p.due||(tab==='today'&&!preList?TODAY():null)})};
+    s.querySelector('#qMore').onclick=()=>{const p=parseQuick(inp.value);const list=p.listName?findOrMakeList(p.listName):preList?preList.id:null;closeSheet();openTask(null,{...p,kind:kindSel||p.kind,list,due:p.due||preDue||(tab==='today'&&!preList?TODAY():null)})};
     upd();setTimeout(()=>inp.focus(),60);
   });
 }
@@ -552,6 +617,7 @@ function openTask(id,draft){
   const ls=lists();
   sheet('<h2>'+(isNew?'新待办':'待办')+'<button class="x" data-close>关闭</button></h2>'+
     '<div class="field"><input type="text" id="fT" value="'+esc(t.title)+'" placeholder="要做什么？" style="font-size:18px;font-weight:600"></div>'+
+    '<div class="field">'+segs('kind',[['task','✅ 待办（要打勾）'],['note','📌 记事（只提醒）']],t.kind==='note'?'note':'task')+'</div>'+
     '<div class="field"><label>日期</label>'+segs('dq',[['today','今天'],['tmr','明天'],['wk','下周一'],['none','不定']],'')+
       '<div class="row" style="margin-top:8px"><input type="date" id="fD" value="'+(t.due||'')+'" style="flex:1.4"><input type="time" id="fH" value="'+(t.time||'')+'" style="flex:1"></div></div>'+
     '<div class="field"><label>提醒（可以选好几个） <i class="info" data-tip="要有<b>时间</b>才会准时推送。没设时间的，会出现在早上的汇总里。<br>「默认」跟着设置里选的走；点其他的就是这件自己的设定。">i</i></label><div class="seg" id="fRem"></div><div class="hint" id="fRemH" style="margin-top:6px"></div>'+
@@ -570,18 +636,18 @@ function openTask(id,draft){
     const fRem=s.querySelector('#fRem'),fRemH=s.querySelector('#fRemH');
     const paintRem=()=>{const cur=t.remind==null?null:t.remind==='off'?'off':asList(t.remind,[]);
       fRem.innerHTML='<button type="button" data-r="def" class="'+(cur==null?'on':'')+'">默认</button>'+LEADS.map(([v,l])=>'<button type="button" data-r="'+v+'" class="'+(Array.isArray(cur)&&cur.includes(v)?'on':'')+'">'+(v?'提前'+l:'准时')+'</button>').join('')+'<button type="button" data-r="off" class="'+(cur==='off'?'on':'')+'">不提醒</button>';
-      const L=leadsOf(t);fRemH.textContent=(cur==null?'默认：':'')+(L.length?L.slice().sort((a,b)=>b-a).map(leadName).join(' + '):'不提醒')+(s.querySelector('#fH').value?'':' · 还没填时间，所以不会推送')};
+      const L=leadsOf(t);const hasT=!!s.querySelector('#fH').value;fRemH.textContent=(cur==null?'默认：':'')+(L.length?L.slice().sort((a,b)=>b-a).map(leadName).join(' + ')+(hasT?'':'（没填时间，用早上 '+getN().morningAt+' 叫你）'):(cur==null&&!hasT?'没时间的待办不推送，会在早上汇总里':'不提醒'))};
     fRem.onclick=e=>{const b=e.target.closest('button');if(!b)return;const r=b.dataset.r;
       if(r==='def')t.remind=null;else if(r==='off')t.remind='off';
       else{const v=+r;let cur=Array.isArray(t.remind)?t.remind.slice():typeof t.remind==='number'?[t.remind]:[];cur=cur.includes(v)?cur.filter(x=>x!==v):[...cur,v];t.remind=cur.length?cur:null}
       paintRem()};
-    s.querySelector('#fH').addEventListener('change',paintRem);paintRem();
+    s.querySelector('#fH').addEventListener('change',paintRem);s.querySelector('#fH').addEventListener('input',paintRem);paintRem();
     fS.onclick=e=>{const b=e.target.closest('[data-sa]');if(!b)return;const i=+b.closest('.s').dataset.i;if(b.dataset.sa==='t'){t.subs[i].done=!t.subs[i].done;paintSubs()}else if(b.dataset.sa==='d'){t.subs.splice(i,1);paintSubs()}};
     fS.oninput=e=>{const b=e.target.closest('[data-sa=e]');if(b)t.subs[+b.closest('.s').dataset.i].t=b.value};
     const sn=s.querySelector('#fSn');sn.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();const v=sn.value.trim();if(v){t.subs.push({id:uid('s'),t:v,done:false});sn.value='';paintSubs()}}};
     s.querySelectorAll('.seg[data-seg]').forEach(g=>g.onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=g.dataset.seg,v=b.dataset.v;
       if(n==='dq'){fD.value=v==='today'?TODAY():v==='tmr'?ymd(addDays(todayD(),1)):v==='wk'?ymd(nextDow(1,false,true)):'';if(v==='none')s.querySelector('#fH').value='';g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));return}
-      g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(n==='pri')t.pri=+v;if(n==='rep')t.repeat=v||null});
+      g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(n==='pri')t.pri=+v;if(n==='rep')t.repeat=v||null;if(n==='kind'){t.kind=v;paintRem()}});
     const fL=s.querySelector('#fL');fL.onchange=()=>{if(fL.value==='__new'){const n=prompt('新清单叫什么？');if(n&&n.trim()){const lid=findOrMakeList(n);const o=document.createElement('option');o.value=lid;o.textContent='📌 '+n.trim();fL.insertBefore(o,fL.lastElementChild);fL.value=lid}else fL.value=t.list||''}};
     s.querySelector('#fOk').onclick=()=>{
       t.title=s.querySelector('#fT').value.trim();if(!t.title){s.querySelector('#fT').focus();toast('总要写点什么吧');return}
@@ -589,6 +655,7 @@ function openTask(id,draft){
       t.subs=t.subs.filter(x=>x.t.trim());
       if(!src||src.due!==t.due||src.time!==t.time||JSON.stringify(src.remind)!==JSON.stringify(t.remind))t.snoozeAt=null;
       if(t.repeat&&!t.due)t.due=TODAY();
+      if(t.kind==='note'){t.done=false;t.doneAt=null}
       if(t.repeat==='month'&&t.due&&(!src||src.due!==t.due||!t.repDay))t.repDay=parseYmd(t.due).getDate();
       if(isNew)addTask(t);else put({...src,...t});
       closeSheet();render();toast(isNew?'加好了':'改好了');
@@ -626,7 +693,7 @@ function settings(){
       '<div class="row" style="margin-top:10px"><button class="btn ghost" id="sNow">现在同步</button>'+(SY.email?'<button class="btn ghost" id="sOut">登出</button>':'<button class="btn ghost" id="sIn">登入</button>')+'</div></div>'+
     '<div class="field"><label>备份</label><div class="row"><button class="btn ghost" id="bExp">下载备份</button><label class="btn ghost" style="display:inline-block">导入备份<input type="file" id="bImp" accept=".json,application/json" hidden></label></div></div>'+
     '<button class="hint" id="sGuide" style="color:var(--acc);font-weight:600;margin-bottom:8px">🛠 Supabase 设定指南（推送 / 日历 / 看图都靠它）</button>'+
-    '<div class="hint">别拖了 v3 · 资料存在书斋的 Supabase（表 todo_docs）</div>',s=>{
+    '<div class="hint">别拖了 v4 · 资料存在书斋的 Supabase（表 todo_docs）</div>',s=>{
     s.querySelector('#th').onclick=e=>{const b=e.target.closest('button');if(!b)return;try{b.dataset.v?localStorage.setItem('mm-theme',b.dataset.v):localStorage.removeItem('mm-theme')}catch(x){}applyTheme();s.querySelectorAll('#th button').forEach(x=>x.classList.toggle('on',x===b))};
     renderPush(s.querySelector('#nBox'));renderCal(s.querySelector('#cBox'));
     s.querySelector('#sGuide').onclick=()=>{closeSheet();pushGuide()};
@@ -829,7 +896,8 @@ async function renderPush(box){
     '<div style="margin-top:6px"><div class="hint" style="font-weight:700;margin-bottom:6px">待办默认提醒（可以选好几个）</div><div class="seg" id="nLead">'+LEADS.map(([v,l])=>'<button data-v="'+v+'" class="'+(N.leads.includes(v)?'on':'')+'">'+(v?'提前'+l:'准时')+'</button>').join('')+'</div></div>'+
     '<div style="margin-top:10px">'+tog('nAm',N.morning,'☀️ 早上汇总',tsel('nAmT',N.morningAt))+
       '<div class="row" style="gap:8px;padding:0 0 10px 30px;flex-wrap:wrap"><span class="hint">汇总看</span><div class="seg" id="nAhead">'+[[0,'只看今天'],[1,'+明天'],[2,'+后天'],[6,'一个礼拜']].map(([v,l])=>'<button data-v="'+v+'" class="'+(+N.ahead===v?'on':'')+'">'+l+'</button>').join('')+'</div></div>'+
-      tog('nPm',N.evening,'🌙 晚上催',tsel('nPmT',N.eveningAt))+'</div>';
+      tog('nPm',N.evening,'🌙 晚上催',tsel('nPmT',N.eveningAt))+'</div>'+
+    '<div style="margin-top:10px"><div class="hint" style="font-weight:700;margin-bottom:6px">📌 记事默认提醒（生日这种，没时间的在早上汇总时间叫）</div><div class="seg" id="nNote">'+LEADS.filter(x=>x[0]===0||x[0]>=1440).map(([v,l])=>'<button data-v="'+v+'" class="'+(N.noteLeads.includes(v)?'on':'')+'">'+(v?'提前'+l:'当天')+'</button>').join('')+'</div></div>';
   box.innerHTML=h;
   const st=box.querySelector('#nStep'),say=(t,bad)=>{if(st){st.innerHTML=bad?'<div class="err-box">'+esc(t)+'</div>':esc(t)}};
   const on=box.querySelector('#nOn');if(on)on.onclick=async()=>{on.disabled=true;try{await pushOn(say);toast('通知开好了，等下应该会收到测试通知');renderPush(box)}catch(e){say(pushErr(e),1);on.disabled=false}};
@@ -837,6 +905,7 @@ async function renderPush(box){
   const ts=box.querySelector('#nTest');if(ts)ts.onclick=async()=>{ts.disabled=true;say('发送中…');try{const n=await pushTest();say('发了，'+n+' 部设备应该收到')}catch(e){say(pushErr(e),1)}ts.disabled=false};
   const of=box.querySelector('#nOff');if(of)of.onclick=async()=>{await pushOff();toast('通知关了。没人催你了，自己看着办');renderPush(box)};
   const ld=box.querySelector('#nLead');if(ld)ld.onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;let L=getN().leads.slice();L=L.includes(v)?L.filter(x=>x!==v):[...L,v];if(!L.length){toast('至少留一个，不想被叫就去每件里选「不提醒」');return}setN({leads:L});ld.querySelectorAll('button').forEach(x=>x.classList.toggle('on',L.includes(+x.dataset.v)))};
+  const nn=box.querySelector('#nNote');if(nn)nn.onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;let L=getN().noteLeads.slice();L=L.includes(v)?L.filter(x=>x!==v):[...L,v];setN({noteLeads:L});nn.querySelectorAll('button').forEach(x=>x.classList.toggle('on',L.includes(+x.dataset.v)))};
   const ah=box.querySelector('#nAhead');if(ah)ah.onclick=e=>{const b=e.target.closest('button');if(!b)return;setN({ahead:+b.dataset.v});ah.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
   [['nAm','morning'],['nPm','evening']].forEach(([id,k])=>{const c=box.querySelector('#'+id);if(c)c.onchange=()=>setN({[k]:c.checked})});
   [['nAmT','morningAt'],['nPmT','eveningAt']].forEach(([id,k])=>{const c=box.querySelector('#'+id);if(c)c.onchange=()=>{if(c.value)setN({[k]:c.value})}});
@@ -856,6 +925,63 @@ function pushGuide(){
         catch(e){const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='width:100%;height:140px;margin-top:8px';b.after(ta);ta.select();m.textContent='自动复制不行，框里的全选后自己复制'}};
     });
   });
+}
+
+/* ================= notes roll-over + month view ================= */
+function rollNotes(){
+  const T=TODAY(),td=todayD();
+  tasks().forEach(t=>{if(!isNote(t)||!t.repeat||!t.due||t.due>=T)return;let d=parseYmd(t.due),g=0;while(d<td&&g++<1000)d=stepDue(d,t.repeat,t.repDay);if(d&&ymd(d)!==t.due){t.due=ymd(d);put(t)}});
+}
+const LUF=(()=>{try{return new Intl.DateTimeFormat('zh-CN-u-ca-chinese',{month:'long',day:'numeric'})}catch(e){return null}})();
+const LUD=['初一','初二','初三','初四','初五','初六','初七','初八','初九','初十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'];
+function lunar(d){if(!LUF)return null;try{const p=LUF.formatToParts(d),m=(p.find(x=>x.type==='month')||{}).value,n=+(p.find(x=>x.type==='day')||{}).value;if(!m||!n)return null;return n===1?{t:m,m:1}:{t:LUD[n-1]||'',m:0}}catch(e){return null}}
+function projected(from,to){ // future repeats (not stored yet) inside [from,to]
+  const map={};
+  tasks().forEach(t=>{if(t.done||!t.repeat||!t.due)return;let d=parseYmd(t.due),g=0;while(g++<400){d=stepDue(d,t.repeat,t.repDay);if(!d)break;const k=ymd(d);if(k>to)break;if(k>=from)(map[k]=map[k]||[]).push(t)}});
+  return map;
+}
+function monthView(seg,all){
+  const T=TODAY(),y=calMonth.getFullYear(),mo=calMonth.getMonth();
+  if(!selDay)selDay=T;
+  $('#title').innerHTML='日历<span class="sub">点日子看那天的事</span>';
+  const start=new Date(y,mo,1-new Date(y,mo,1).getDay()),days=[];
+  for(let i=0;i<42;i++)days.push(addDays(start,i));
+  if(days[35].getMonth()!==mo)days.length=35;
+  const from=ymd(days[0]),to=ymd(days[days.length-1]);
+  const ghosts=projected(from,to);
+  const byDay={};all.forEach(t=>{if(t.due&&t.due>=from&&t.due<=to)(byDay[t.due]=byDay[t.due]||[]).push(t)});
+  const holiday=e=>/holiday|假期|节|day$/i.test(e.cal||'')||/^Holidays/i.test(e.cal||'');
+  let h='<div class="mhead"><button class="nav" data-act="mprev" aria-label="上个月">‹</button><b>'+y+'年'+(mo+1)+'月</b><button class="nav" data-act="mnext" aria-label="下个月">›</button>'+(y===todayD().getFullYear()&&mo===todayD().getMonth()&&selDay===T?'':'<button class="chip" data-act="mtoday">今天</button>')+seg+'</div>';
+  h+='<div class="mgrid" id="mgrid"><div class="mwk">'+[...WD].map(c=>'<span>'+c+'</span>').join('')+'</div><div class="mdays">';
+  for(const d of days){
+    const k=ymd(d),ev=evOnDay(k),its=byDay[k]||[],gh=ghosts[k]||[],lu=lunar(d);
+    const dots=[],lbls=[];
+    its.filter(isNote).forEach(t=>{dots.push('<i style="background:var(--amber)"></i>');lbls.push('<span class="lbl n">'+noteIcon(t.title)+esc(t.title)+'</span>')});
+    gh.filter(isNote).forEach(t=>{dots.push('<i style="background:var(--amber);opacity:.5"></i>');lbls.push('<span class="lbl n" style="opacity:.6">'+noteIcon(t.title)+esc(t.title)+'</span>')});
+    ev.forEach(e=>{const c=CALC[(e.ci||0)%CALC.length];dots.push('<i style="background:'+c+'"></i>');lbls.push('<span class="lbl" style="background:'+c+'">'+(e.ad?'':hmOf(e.s)+' ')+esc(e.t)+'</span>')});
+    its.filter(t=>!isNote(t)).forEach(t=>{const late=!t.done&&k<T;dots.push(t.done?'<i style="background:var(--ink2);opacity:.4"></i>':late?'<i style="background:var(--red)"></i>':'<i class="ring"></i>');lbls.push('<span class="lbl t"'+(t.done?' style="text-decoration:line-through;opacity:.6"':'')+'>'+esc(t.title)+'</span>')});
+    gh.filter(t=>!isNote(t)).forEach(t=>{dots.push('<i class="ring" style="opacity:.45"></i>');lbls.push('<span class="lbl t" style="opacity:.6">🔁 '+esc(t.title)+'</span>')});
+    const more=dots.length>4?'<em>+'+(dots.length-4)+'</em>':'';
+    const hol=d.getDay()===0||ev.some(e=>e.ad&&holiday(e));
+    h+='<button class="mc'+(d.getMonth()!==mo?' oth':'')+(k===T?' today':'')+(k===selDay?' sel':'')+(hol?' hol':'')+'" data-act="mday" data-d="'+k+'"><span class="dn">'+d.getDate()+'</span>'+(lu?'<span class="lu'+(lu.m?' m':'')+'">'+lu.t+'</span>':'')+'<span class="dots">'+dots.slice(0,4).join('')+more+'</span>'+lbls.slice(0,3).join('')+(lbls.length>3?'<span class="lbl t" style="background:none;color:var(--ink2)">+'+(lbls.length-3)+'</span>':'')+'</button>';
+  }
+  h+='</div></div>';
+  // selected day panel
+  const sd=parseYmd(selDay),lu=lunar(sd),ev=evOnDay(selDay),its=(all.filter(t=>t.due===selDay)),gh=(projected(selDay,selDay)[selDay]||[]);
+  const ns=its.filter(isNote).concat(),ts=its.filter(t=>!isNote(t)).sort((a,b)=>a.done-b.done||sortTasks(a,b));
+  h+='<div class="dayhead" id="dayPanel"><b>'+(selDay===T?'今天 · ':Math.abs(Math.round((sd-todayD())/864e5))<3?dayLabel(selDay)+' · ':'')+(sd.getMonth()+1)+'月'+sd.getDate()+'日 周'+WD[sd.getDay()]+'</b><span class="hint">'+(lu&&LUF?'农历'+(()=>{try{const p=LUF.formatToParts(sd);return p.find(x=>x.type==='month').value+LUD[+p.find(x=>x.type==='day').value-1]}catch(e){return ''}})():'')+'</span><button class="btn ghost" data-act="addday" data-d="'+selDay+'" style="padding:8px 12px">＋ 这天加</button></div>';
+  const blocks=[];
+  if(ns.length||gh.some(isNote))blocks.push(block(ns.concat(gh.filter(isNote)).map(t=>t)),{});
+  if(ev.length)blocks.push(evBlock(ev));
+  if(ts.length)blocks.push(block(ts,{noDate:true}));
+  const gt=gh.filter(t=>!isNote(t));if(gt.length)blocks.push('<div class="list">'+gt.map(t=>taskRow(t,{noDate:true,ghost:true})).join('')+'</div>');
+  h+=blocks.filter(x=>typeof x==='string'&&x).join('<div style="height:8px"></div>')||'<div class="card empty" style="padding:22px"><b>这天没事</b>按「＋ 这天加」放点东西进去</div>';
+  return h;
+}
+function bindSwipe(){
+  const g=$('#mgrid');if(!g)return;let x0=null,y0=null;
+  g.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});
+  g.addEventListener('touchend',e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;x0=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()+(dx<0?1:-1),1);render()}},{passive:true});
 }
 
 /* ================= Google Calendar (via todo-push) ================= */

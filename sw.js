@@ -1,6 +1,6 @@
 /* 别拖了 service worker：没网也能打开。
    只清自己前缀（todo-）的缓存，不会删到书斋、钱簿的离线文件。改了清单就加 VERSION。 */
-const VERSION = 'todo-v3';
+const VERSION = 'todo-v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 const LIBS = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.5/dist/umd/supabase.js'];
 self.addEventListener('install', e => {
