@@ -108,13 +108,14 @@ input,textarea,select{font:inherit;color:var(--ink)}
 .kpi span{font-size:13px;color:var(--ink2)}
 
 /* bottom nav */
-nav{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:20}
+nav{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:36}
 nav .in{display:flex;width:100%;max-width:640px}
 nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:12px;color:var(--ink2);padding:6px 0;border-radius:14px}
 nav button .ic{font-size:21px;transition:transform .25s}
 nav button.on{color:var(--acc);font-weight:700}
 nav button.on .ic{transform:translateY(-2px) scale(1.12)}
 nav .badge{position:absolute;margin-left:22px;margin-top:-2px;background:var(--red);color:#fff;font-size:11px;font-weight:700;border-radius:99px;padding:0 5px;line-height:17px}
+.setopen .fab{display:none}
 .fab{position:fixed;right:max(18px,calc(50% - 302px));bottom:calc(84px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:22px;background:var(--acc);color:var(--on-acc);font-size:32px;box-shadow:0 8px 22px color-mix(in srgb,var(--acc) 45%,transparent);z-index:21;transition:transform .2s}
 .fab:active{transform:scale(.92)}
 
@@ -164,12 +165,12 @@ nav .badge{position:absolute;margin-left:22px;margin-top:-2px;background:var(--r
 .confetti{position:fixed;pointer-events:none;z-index:70;width:8px;height:12px;border-radius:2px;top:0;left:0}
 
 /* settings page */
-.spage{position:fixed;inset:0;background:var(--bg);z-index:35;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.spage{position:fixed;inset:0;bottom:calc(62px + env(safe-area-inset-bottom));background:var(--bg);z-index:35;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .sheetwrap .dim{z-index:50}.sheetwrap .sheet{z-index:51}
 .shead{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);max-width:640px;margin:0 auto}
 .shead b{font-size:18px}
 .sback{width:40px;height:40px;border-radius:14px;background:var(--card);box-shadow:var(--shadow);font-size:28px;line-height:1;display:grid;place-items:center;color:var(--ink)}
-.sbody{max-width:640px;margin:0 auto;padding:6px 16px calc(40px + env(safe-area-inset-bottom))}
+.sbody{max-width:640px;margin:0 auto;padding:6px 16px 30px}
 .sbody.in{animation:up .3s cubic-bezier(.2,.9,.25,1)}
 .sbody.fromright{animation:sR .28s cubic-bezier(.2,.9,.25,1)}
 .sbody.fromleft{animation:sL .28s cubic-bezier(.2,.9,.25,1)}
@@ -280,7 +281,6 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
     <h1 id="title">今天</h1>
     <button class="chip" id="syncChip">…</button>
     <button class="ibtn" id="srchBtn" aria-label="搜索">🔍</button>
-    <button class="ibtn" id="setBtn" aria-label="设置">⚙️</button>
   </div>
   <main id="view" class="view"></main>
 </div>
@@ -288,6 +288,7 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 <nav><div class="in">
   <button data-tab="today"><span class="ic">☀️</span>今天<span class="badge" id="lateBadge" hidden></span></button>
   <button data-tab="up"><span class="ic">📅</span>日历</button>
+  <button data-tab="set"><span class="ic">⚙️</span>设置<span class="badge" id="setBadge" hidden>!</span></button>
 </div></nav>
 <div id="layer"></div>
 
@@ -501,7 +502,7 @@ const block=(arr,opt)=>arr.length?'<div class="list">'+arr.map(t=>taskRow(t,opt)
 const empty=(e,b,s)=>'<div class="card empty"><span class="e">'+e+'</span><b>'+b+'</b>'+s+'</div>';
 
 function render(){
-  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  navMark();
   rollNotes();
   const T=TODAY(),all=tasks(),open=all.filter(t=>!t.done&&!isNote(t)),notes=all.filter(isNote);
   const late=open.filter(t=>t.due&&t.due<T);
@@ -613,7 +614,12 @@ function weekCard(all,dn){
 }
 
 /* ================= events ================= */
-document.querySelector('nav').onclick=e=>{const b=e.target.closest('button[data-tab]');if(!b)return;tab=b.dataset.tab;LS.set('todo:tab',tab);if(tab!=='lists')openList=null;window.scrollTo(0,0);render()};
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('button[data-tab]');if(!b)return;
+  if(b.dataset.tab==='set'){const pg=$('#layer .spage');if(pg&&pg.dataset.page!=='home')settings('home');else if(!pg)settings('home');return}
+  const wasSet=!!$('#layer .spage');if(wasSet)$('#layer').innerHTML='';
+  const same=b.dataset.tab===tab;tab=b.dataset.tab;LS.set('todo:tab',tab);openList=null;if(!same||!wasSet)window.scrollTo(0,0);render()};
+function navMark(){const set=!!$('#layer .spage');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',set?b.dataset.tab==='set':b.dataset.tab===tab));document.body.classList.toggle('setopen',set);
+  const st=S.items.gcalstate,cc=S.items.calcache,warn=SY.state==='err'||(st&&st.err)||(cc&&cc.errors&&cc.errors.length);const bd=$('#setBadge');if(bd)bd.hidden=!warn}
 $('#view').onclick=e=>{
   const a=e.target.closest('[data-act]');if(!a)return;
   const row=a.closest('.task'),id=row&&row.dataset.id;
@@ -653,7 +659,7 @@ function syncNav(){setTimeout(()=>{if(navGuard&&!hasLayer()){navSuppress=true;na
 function backOne(){
   const L=$('#layer'),w=L.querySelectorAll('.sheetwrap'),pg=L.querySelector('.spage');
   if(w.length){closeSheet();return}
-  if(pg){if(pg.dataset.page&&pg.dataset.page!=='home')settings('home');else L.innerHTML='';return}
+  if(pg){if(pg.dataset.page&&pg.dataset.page!=='home')settings('home');else{L.innerHTML='';navMark()}return}
   if(L.children.length){L.innerHTML='';return}
   if(openList){openList=null;render();return}
   if(tab!=='today'){tab='today';LS.set('todo:tab',tab);window.scrollTo(0,0);render();return}
@@ -675,7 +681,7 @@ function sheet(html,setup){
   if(setup)setup(s);
   return s;
 }
-function closeSheet(){syncNav();const w=$('#layer').querySelectorAll('.sheetwrap');if(w.length){w[w.length-1].remove();if($('#layer .spage'))setTimeout(()=>{const p=$('#layer .spage');if(p&&p.dataset.page)settings(p.dataset.page,true)},50);return}$('#layer').innerHTML=''}
+function closeSheet(){setTimeout(navMark,0);syncNav();const w=$('#layer').querySelectorAll('.sheetwrap');if(w.length){w[w.length-1].remove();if($('#layer .spage'))setTimeout(()=>{const p=$('#layer .spage');if(p&&p.dataset.page)settings(p.dataset.page,true)},50);return}$('#layer').innerHTML=''}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 
 function quickAdd(preDue){
@@ -802,11 +808,11 @@ async function settings(page,keep){
   const back=pg.dataset.page&&pg.dataset.page!=='home'&&page==='home';
   pg.dataset.page=page;
   if(page==='push'||page==='home')await pushCheck();
-  const head='<div class="shead">'+(page==='home'?'<span style="width:40px"></span>':'<button class="sback" data-go="home" aria-label="返回">‹</button>')+'<b>'+SPAGES[page]+'</b>'+(page==='home'?'<button class="sback" id="sClose" aria-label="关闭" style="font-size:22px">✕</button>':'<span style="width:40px"></span>')+'</div>';
+  const head='<div class="shead">'+(page==='home'?'<span style="width:40px"></span>':'<button class="sback" data-go="home" aria-label="返回">‹</button>')+'<b>'+SPAGES[page]+'</b>'+'<span style="width:40px"></span></div>';
   pg.innerHTML=head+'<div class="sbody'+(keep?'':fresh?' in':back?' fromleft':' fromright')+'">'+(SP[page]||SP.home)()+'</div>';
   pg.scrollTop=0;
   pg.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>settings(b.dataset.go));
-  const c=pg.querySelector('#sClose');if(c)c.onclick=closeSheet;
+  navMark();
   (SB_[page]||(()=>{}))(pg.querySelector('.sbody'));
 }
 const row=(go,icon,bg,title,sub,warn)=>'<button class="srow" data-go="'+go+'"><span class="sic" style="background:'+bg+'">'+icon+'</span><span class="stx"><b>'+title+'</b><small'+(warn?' class="warn"':'')+'>'+sub+'</small></span><span class="chev">›</span></button>';
@@ -828,7 +834,7 @@ const SP={
         row('look','🎨','#0E8A8A','外观',themeName())+
         row('backup','💾','#616161','备份与还原','下载 / 导入备份档')+
         '<button class="srow" id="sGuide"><span class="sic" style="background:#4a5263">🛠</span><span class="stx"><b>Supabase 设定指南</b><small>推送、日历、看图第一次要设定</small></span><span class="chev">›</span></button>'+
-      '</div><div class="sfoot">别拖了 v7.4 · 资料存在书斋的 Supabase（表 todo_docs）</div>';
+      '</div><div class="sfoot">别拖了 v7.5 · 资料存在书斋的 Supabase（表 todo_docs）</div>';
   },
   account(){
     const err=SY.err;
@@ -895,7 +901,6 @@ const SB_={
     b.querySelector('#bImp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(j.app!=='bietuole'||!j.items)throw new Error('这不是「别拖了」的备份档');let n=0;Object.values(j.items).forEach(o=>{if(o&&o.id&&(o.type==='task'||o.type==='list')){put(o);n++}});render();toast('导入了 '+n+' 项')}catch(x){toast('导入失败：'+x.message)}};
   }
 };
-$('#setBtn').onclick=()=>settings('home');
 $('#srchBtn').onclick=()=>searchSheet();
 function searchSheet(){
   sheet('<h2>🔍 搜索<button class="x" data-close>关闭</button></h2><input class="qin" id="sq" type="search" placeholder="待办、记事、日历行程都搜得到" autocomplete="off"><div id="sres" style="margin-top:12px"></div>',s=>{
