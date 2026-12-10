@@ -883,14 +883,21 @@ function evSheet(id){
     s.querySelector('#evTask').onclick=()=>{closeSheet();openTask(null,{title:e.t,due:day,time:e.ad?null:hmOf(e.s),notes:[e.loc?'📍 '+e.loc:'',e.desc||''].filter(Boolean).join('\n')})};
   });
 }
-async function fnCall(action,body,ms){
+async function fnCall(action,body,ms,retried){
   if(!SB||!S.uid)throw new Error('先登入');
-  const se=(await SB.auth.getSession()).data.session;if(!se)throw new Error('登入过期了，重新登入');
+  let se=(await SB.auth.getSession()).data.session;if(!se)throw new Error('登入过期了，重新登入');
+  if(retried){try{const r=await SB.auth.refreshSession();if(r.data&&r.data.session)se=r.data.session}catch(e){}}
   const r=await withTimeout(fetch(fnUrl(),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+se.access_token},body:JSON.stringify({action,...(body||{})})}),ms||30000,'服务器');
-  const j=await r.json().catch(()=>({ok:false,error:'HTTP '+r.status}));
-  if(r.status===404&&!j.error)j.error='fn404';
-  if(!j.ok){const e=new Error(j.error==='fn404'||/not found/i.test(j.error||'')?'找不到 todo-push：Edge Function 还没 Deploy（设置最下面的「Supabase 设定指南」）':j.error==='auth'&&r.status===401?'被挡住了：todo-push 的 Verify JWT 要关掉':String(j.error||r.status));e.code=j.error;throw e}
-  return j;
+  const raw=await r.text();let j;try{j=JSON.parse(raw)}catch(e){j={ok:false,error:'HTTP '+r.status+' '+raw.slice(0,120)}}
+  if(j.ok)return j;
+  if(j.error==='auth'&&!retried)return fnCall(action,body,ms,true);   // token 可能刚过期：换新的再试一次
+  const ours='ok' in j;   // 有 ok 字段 = 我们的程序回的；没有 = Supabase 门口挡的
+  let m;
+  if(!ours&&r.status===404)m='找不到 todo-push：Edge Function 还没 Deploy，或名字不是 todo-push';
+  else if(!ours&&r.status===401)m='被 Supabase 门口挡住：todo-push 的 Verify JWT 要关掉，关了要按 Save changes（原话：'+raw.slice(0,120)+'）';
+  else if(j.error==='auth')m='登入验证失败，按「登出」再登入一次试试。服务器原话：'+(j.why||'无');
+  else m=String(j.error||j.message||j.msg||('HTTP '+r.status));
+  const e=new Error(m);e.code=j.error;throw e;
 }
 async function calRefresh(say){
   say&&say('更新中…');
