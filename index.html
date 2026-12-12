@@ -381,6 +381,14 @@ function parseQuick(input){
   take(/每个?(?:周|星期|礼拜)/,()=>r.repeat='week');
   take(/每个?月/,()=>r.repeat='month');
   take(/每年/,()=>r.repeat='year');
+  {const MON2={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+   const mkU=(y,mo,da)=>{let d=new Date(y||T.getFullYear(),mo-1,da);if(!y&&d<T)d.setFullYear(d.getFullYear()+1);return d};
+   take(/(?:直到|一直到|到)\s*(20\d{2})[\/.-](\d{1,2})[\/.-](\d{1,2})/,m=>r._until=mkU(+m[1],+m[2],+m[3]));
+   take(/(?:直到|一直到|到)\s*(\d{1,2})\s*月\s*(底|尾)/,m=>{let d=new Date(T.getFullYear(),+m[1],0);if(d<T)d=new Date(T.getFullYear()+1,+m[1],0);r._until=d});
+   take(/(?:直到|一直到|到)\s*(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]?/,m=>r._until=mkU(0,+m[1],+m[2]));
+   take(/(?:直到|一直到|到)\s*(\d{1,2})\/(\d{1,2})(?:\/(20\d{2}))?/,m=>{let a=+m[1],b=+m[2];if(b>12&&a<=12)[a,b]=[b,a];r._until=mkU(m[3]?+m[3]:0,b,a)});
+   take(/(?:直到|一直到|到)\s*年底/,()=>r._until=new Date(T.getFullYear(),11,31));
+   take(/(?:until|till)\s+(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*/i,m=>r._until=mkU(0,MON2[m[2].toLowerCase()],+m[1]));}
   take(/大后天/,()=>r.due=addDays(T,3));
   take(/后天/,()=>r.due=addDays(T,2));
   take(/明(天|早|晚|儿)/,m=>{r.due=addDays(T,1);if(m[1]==='晚')r._eve=1;if(m[1]==='早')r._morn=1});
@@ -411,7 +419,9 @@ function parseQuick(input){
   if(/生日|birthday|纪念日|周年|anniversary/i.test(t)){r.kind='note';if(!r.repeat&&/生日|birthday|纪念日|周年|anniversary/i.test(t))r.repeat='year'}
   r.title=t.replace(/\s+/g,' ').trim();
   if(r.repeat&&!r.due&&r.repeat!=='year'){r.due=r.repeat==='weekday'?nextWorkday(T,true):T}
+  if(r._until&&!r.repeat&&!r.due)r.due=r._until;
   r.due=r.due?ymd(r.due):null;
+  if(r._until&&r.repeat)r.repeatUntil=ymd(r._until);delete r._until;
   delete r._eve;delete r._morn;return r;
 }
 function fixH(p,h){if(!p)return h>=1&&h<=6?h+12:h;if(/下午|晚上|傍晚/.test(p)&&h<12)return h+12;if(p==='中午'&&h<6)return h+12;if(p==='凌晨'&&h===12)return 0;return h}
@@ -447,6 +457,7 @@ function findOrMakeList(name){
 function addTask(p){
   const t={id:uid('t'),type:'task',kind:p.kind==='note'?'note':'task',remind:p.remind!=null?p.remind:null,title:p.title,notes:p.notes||'',due:p.due||null,time:p.time||null,pri:p.pri||0,list:p.list||null,repeat:p.repeat||null,subs:Array.isArray(p.subs)?p.subs.filter(x=>x&&String(x.t||'').trim()):[],done:false,doneAt:null,created:Date.now()};
   if(p.fromEv)t.fromEv=p.fromEv;
+  if(t.repeat&&p.repeatUntil)t.repeatUntil=p.repeatUntil;
   if(t.repeat==='month'&&t.due)t.repDay=parseYmd(t.due).getDate();
   put(t);return t;
 }
@@ -457,11 +468,12 @@ function complete(id,el){
   const go=()=>{
     t.done=true;t.doneAt=Date.now();put(t);
     let spawned=null;
-    if(t.repeat){const n=nextDue(t);spawned=addTask({...t,due:n,subs:undefined});spawned.subs=(t.subs||[]).map(s=>({...s,done:false}));spawned.repDay=t.repDay;put(spawned)}
+    const nn=t.repeat?nextDue(t):null;
+    if(t.repeat&&!(t.repeatUntil&&nn>t.repeatUntil)){const n=nn;spawned=addTask({...t,due:n,subs:undefined});spawned.subs=(t.subs||[]).map(s=>({...s,done:false}));spawned.repDay=t.repDay;put(spawned)}
     lastUndo={before,spawned:spawned&&spawned.id};
     const todayLeft=tasks().filter(x=>!x.done&&x.due&&x.due<=TODAY()).length;
     const msgs=['搞定一个，继续','又干掉一个 💪','可以啊，今天没拖','好，算你有点用','划掉的感觉爽吧'];
-    toast(spawned?'搞定！下一次：'+dayLabel(spawned.due):msgs[Math.floor(Math.random()*msgs.length)],'撤销',undo);
+    toast(spawned?'搞定！下一次：'+dayLabel(spawned.due):t.repeat?'搞定！重复到这次为止 🎉':msgs[Math.floor(Math.random()*msgs.length)],'撤销',undo);
     if(todayLeft===0&&before.due&&before.due<=TODAY())setTimeout(()=>{confetti();toast('今天的全清了！难得，奖励自己一杯奶茶 🧋')},350);
     render();
   };
@@ -479,7 +491,7 @@ const noteIcon=s=>/生日|birthday/i.test(s)?'🎂':/结婚|婚礼|wedding|纪�
 function noteRow(t,opt={}){
   const l=listOf(t),T=TODAY(),m=[];
   if(t.due&&!opt.noDate){const past=t.due<T;m.push('<span class="'+(t.due===T?'today':'')+'">'+(past?'已过 · ':'')+dayLabel(t.due)+(t.time?' '+t.time:'')+'</span>')}else if(t.time)m.push('<span>🕐 '+t.time+'</span>');
-  if(t.repeat)m.push('<span>🔁 '+REP[t.repeat]+'</span>');
+  if(t.repeat)m.push('<span>🔁 '+REP[t.repeat]+(t.repeatUntil?' · 到'+(+t.repeatUntil.slice(5,7))+'/'+(+t.repeatUntil.slice(8)):'')+'</span>');
   if(l&&!opt.noList)m.push('<span>'+esc(l.emoji||'📌')+' '+esc(l.name)+'</span>');
   if(t.notes)m.push('<span>📝</span>');
   return '<div class="task note'+(t.due&&t.due<T&&!t.repeat?' past':'')+(opt.ghost?' ghost':'')+'" data-id="'+t.id+'"><span class="nicon">'+noteIcon(t.title)+'</span><div class="tbody" data-act="open"><div class="ttl">'+esc(t.title)+'</div>'+(m.length?'<div class="meta">'+m.join('')+'</div>':'')+'</div></div>';
@@ -490,7 +502,7 @@ function taskRow(t,opt={}){
   const m=[];
   if(t.due&&!opt.noDate){const late=!t.done&&t.due<T;m.push('<span class="'+(late?'late':t.due===T?'today':'')+'">'+(late?'⏰ ':'📅 ')+dayLabel(t.due)+(t.time?' '+t.time:'')+'</span>')}
   else if(t.time)m.push('<span>🕐 '+t.time+'</span>');
-  if(t.repeat)m.push('<span>🔁 '+REP[t.repeat]+'</span>');
+  if(t.repeat)m.push('<span>🔁 '+REP[t.repeat]+(t.repeatUntil?' · 到'+(+t.repeatUntil.slice(5,7))+'/'+(+t.repeatUntil.slice(8)):'')+'</span>');
   if(l&&!opt.noList)m.push('<span>'+esc(l.emoji||'📌')+' '+esc(l.name)+'</span>');
   if(t.subs&&t.subs.length)m.push('<span>☑️ '+t.subs.filter(s=>s.done).length+'/'+t.subs.length+'</span>');
   if(t.notes)m.push('<span>📝</span>');
@@ -699,7 +711,7 @@ function quickAdd(preDue){
       s.querySelectorAll('#qKind button').forEach(b=>b.classList.toggle('on',b.dataset.k===kindSel));
       if(preDue&&!p.due)c.push('<span class="pill">📅 '+dayLabel(preDue)+'</span>');
       if(p.due)c.push('<span class="pill'+(p.due<TODAY()?' red':'')+'">📅 '+dayLabel(p.due)+(p.time?' '+p.time:'')+'</span>');else if(p.time)c.push('<span class="pill">🕐 '+p.time+'</span>');
-      if(p.repeat)c.push('<span class="pill">🔁 '+REP[p.repeat]+'</span>');
+      if(p.repeat)c.push('<span class="pill">🔁 '+REP[p.repeat]+(p.repeatUntil?' · 到 '+dayLabel(p.repeatUntil):'')+'</span>');
       if(p.listName)c.push('<span class="pill">'+(lists().some(l=>l.name.toLowerCase()===p.listName.toLowerCase())?'🗂️ ':'🆕 ')+esc(p.listName)+'</span>');
       else if(preList)c.push('<span class="pill">'+esc(preList.emoji)+' '+esc(preList.name)+'</span>');
       if(p.remind)c.push('<span class="pill">🔔 '+p.remind.slice().sort((a,b)=>b-a).map(leadName).join(' + ')+'</span>');
@@ -736,7 +748,9 @@ function openTask(id,draft){
     '<div class="field"><label>提醒（可以选好几个） <i class="info" data-tip="要有<b>时间</b>才会准时推送。没设时间的，会出现在早上的汇总里。<br>「默认」跟着设置里选的走；点其他的就是这件自己的设定。">i</i></label><div class="seg" id="fRem"></div><div class="hint" id="fRemH" style="margin-top:6px"></div>'+
       (IS_ANDROID?'<button type="button" class="btn ghost" id="fAlarm" style="margin-top:8px">⏰ 设成手机闹钟</button> <i class="info" data-tip="会打开手机的时钟 app，时间和名字帮你填好，你按存就好。<br>闹钟只看时间不看日期，所以适合今天或明天的事。">i</i>':'')+'</div>'+
     '<div class="field"><label>重要程度</label>'+segs('pri',[[0,'普通'],[1,'❗ 有点'],[2,'❗❗ 重要'],[3,'🔥 超急']],t.pri||0)+'</div>'+
-    '<div class="field"><label>重复 <i class="info" data-tip="打勾完成后，会自动生出下一次的待办。原本那件留在「战绩」里。">i</i></label>'+segs('rep',[['','不重复'],['day','每天'],['weekday','工作日'],['week','每周'],['month','每月'],['year','每年']],t.repeat||'')+'</div>'+
+    '<div class="field"><label>重复 <i class="info" data-tip="打勾完成后，会自动生出下一次的待办（原本那件变成已完成）。<br>设了「重复到」的话，过了那天就不会再生出来。">i</i></label>'+segs('rep',[['','不重复'],['day','每天'],['weekday','工作日'],['week','每周'],['month','每月'],['year','每年']],t.repeat||'')+
+      '<div class="row" id="fUntilRow" style="margin-top:10px;gap:8px'+(t.repeat?'':';display:none')+'"><span style="font-size:14px;font-weight:600;white-space:nowrap">重复到</span><input type="date" id="fUntil" value="'+(t.repeatUntil||'')+'" style="flex:1"><button type="button" class="btn ghost" id="fUntilClr" style="padding:8px 10px;white-space:nowrap">一直重复</button></div>'+
+      '<div class="hint" id="fUntilH" style="margin-top:4px'+(t.repeat?'':';display:none')+'">'+(t.repeatUntil?'过了这天就不会再出现':'不填 = 一直重复下去')+'</div></div>'+
     '<div class="field"><label>清单</label><select id="fL"><option value="">📥 没分类</option>'+ls.map(l=>'<option value="'+l.id+'"'+(t.list===l.id?' selected':'')+'>'+esc(l.emoji+' '+l.name)+'</option>').join('')+'<option value="__new">＋ 新清单…</option></select></div>'+
     '<div class="field"><label>小步骤</label><div class="subs" id="fS"></div><input type="text" id="fSn" placeholder="＋ 加一个步骤，按 Enter" enterkeyhint="done"></div>'+
     '<div class="field"><label>备注</label><textarea id="fN" placeholder="链接、细节、借口……">'+esc(t.notes)+'</textarea></div>'+
@@ -746,6 +760,9 @@ function openTask(id,draft){
     const fD=s.querySelector('#fD'),fS=s.querySelector('#fS');
     const paintSubs=()=>{fS.innerHTML=t.subs.map((x,i)=>'<div class="s'+(x.done?' done':'')+'" data-i="'+i+'"><button type="button" class="cb'+(x.done?' on':'')+'" data-sa="t">'+CHECK+'</button><input value="'+esc(x.t)+'" data-sa="e"><button type="button" class="del" data-sa="d">×</button></div>').join('')};
     paintSubs();
+    const fU=s.querySelector('#fUntil'),fUH=s.querySelector('#fUntilH');
+    fU.onchange=()=>{fUH.textContent=fU.value?'过了这天就不会再出现':'不填 = 一直重复下去'};
+    s.querySelector('#fUntilClr').onclick=()=>{fU.value='';fU.onchange()};
     const fRem=s.querySelector('#fRem'),fRemH=s.querySelector('#fRemH');
     const paintRem=()=>{const cur=t.remind==null?null:t.remind==='off'?'off':asList(t.remind,[]);
       fRem.innerHTML='<button type="button" data-r="def" class="'+(cur==null?'on':'')+'">默认</button>'+LEADS.map(([v,l])=>'<button type="button" data-r="'+v+'" class="'+(Array.isArray(cur)&&cur.includes(v)?'on':'')+'">'+(v?'提前'+l:'准时')+'</button>').join('')+'<button type="button" data-r="off" class="'+(cur==='off'?'on':'')+'">不提醒</button>';
@@ -760,7 +777,7 @@ function openTask(id,draft){
     const sn=s.querySelector('#fSn');sn.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();const v=sn.value.trim();if(v){t.subs.push({id:uid('s'),t:v,done:false});sn.value='';paintSubs()}}};
     s.querySelectorAll('.seg[data-seg]').forEach(g=>g.onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=g.dataset.seg,v=b.dataset.v;
       if(n==='dq'){fD.value=v==='today'?TODAY():v==='tmr'?ymd(addDays(todayD(),1)):v==='wk'?ymd(nextDow(1,false,true)):'';if(v==='none')s.querySelector('#fH').value='';g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));return}
-      g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(n==='pri')t.pri=+v;if(n==='rep')t.repeat=v||null;if(n==='kind'){t.kind=v;paintRem()}});
+      g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(n==='pri')t.pri=+v;if(n==='rep'){t.repeat=v||null;s.querySelector('#fUntilRow').style.display=t.repeat?'':'none';s.querySelector('#fUntilH').style.display=t.repeat?'':'none'}if(n==='kind'){t.kind=v;paintRem()}});
     const fL=s.querySelector('#fL');fL.onchange=()=>{if(fL.value==='__new'){const n=prompt('新清单叫什么？');if(n&&n.trim()){const lid=findOrMakeList(n);const o=document.createElement('option');o.value=lid;o.textContent='📌 '+n.trim();fL.insertBefore(o,fL.lastElementChild);fL.value=lid}else fL.value=t.list||''}};
     s.querySelector('#fOk').onclick=()=>{
       t.title=s.querySelector('#fT').value.trim();if(!t.title){s.querySelector('#fT').focus();toast('总要写点什么吧');return}
@@ -768,6 +785,8 @@ function openTask(id,draft){
       t.subs=t.subs.filter(x=>x.t.trim());
       if(!src||src.due!==t.due||src.time!==t.time||JSON.stringify(src.remind)!==JSON.stringify(t.remind))t.snoozeAt=null;
       if(t.repeat&&!t.due)t.due=TODAY();
+      t.repeatUntil=t.repeat&&fU.value?fU.value:null;
+      if(t.repeatUntil&&t.due&&t.repeatUntil<t.due){toast('截止日期比开始日期还早，你在搞什么');return}
       if(t.kind==='note'){t.done=false;t.doneAt=null}
       if(t.repeat==='month'&&t.due&&(!src||src.due!==t.due||!t.repDay))t.repDay=parseYmd(t.due).getDate();
       if(isNew)addTask(t);else put({...src,...t});
@@ -834,7 +853,7 @@ const SP={
         row('look','🎨','#0E8A8A','外观',themeName())+
         row('backup','💾','#616161','备份与还原','下载 / 导入备份档')+
         '<button class="srow" id="sGuide"><span class="sic" style="background:#4a5263">🛠</span><span class="stx"><b>Supabase 设定指南</b><small>推送、日历、看图第一次要设定</small></span><span class="chev">›</span></button>'+
-      '</div><div class="sfoot">别拖了 v7.5 · 资料存在书斋的 Supabase（表 todo_docs）</div>';
+      '</div><div class="sfoot">别拖了 v7.6 · 资料存在书斋的 Supabase（表 todo_docs）</div>';
   },
   account(){
     const err=SY.err;
@@ -1139,14 +1158,14 @@ function pushGuide(){
 /* ================= notes roll-over + month view ================= */
 function rollNotes(){
   const T=TODAY(),td=todayD();
-  tasks().forEach(t=>{if(!isNote(t)||!t.repeat||!t.due||t.due>=T)return;let d=parseYmd(t.due),g=0;while(d<td&&g++<1000)d=stepDue(d,t.repeat,t.repDay);if(d&&ymd(d)!==t.due){t.due=ymd(d);put(t)}});
+  tasks().forEach(t=>{if(!isNote(t)||!t.repeat||!t.due||t.due>=T)return;let d=parseYmd(t.due),g=0;while(d<td&&g++<1000)d=stepDue(d,t.repeat,t.repDay);if(d&&t.repeatUntil&&ymd(d)>t.repeatUntil)return;if(d&&ymd(d)!==t.due){t.due=ymd(d);put(t)}});
 }
 const LUF=(()=>{try{return new Intl.DateTimeFormat('zh-CN-u-ca-chinese',{month:'long',day:'numeric'})}catch(e){return null}})();
 const LUD=['初一','初二','初三','初四','初五','初六','初七','初八','初九','初十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'];
 function lunar(d){if(!LUF)return null;try{const p=LUF.formatToParts(d),m=(p.find(x=>x.type==='month')||{}).value,n=+(p.find(x=>x.type==='day')||{}).value;if(!m||!n)return null;return n===1?{t:m,m:1}:{t:LUD[n-1]||'',m:0}}catch(e){return null}}
 function projected(from,to){ // future repeats (not stored yet) inside [from,to]
   const map={};
-  tasks().forEach(t=>{if(t.done||!t.repeat||!t.due)return;let d=parseYmd(t.due),g=0;while(g++<400){d=stepDue(d,t.repeat,t.repDay);if(!d)break;const k=ymd(d);if(k>to)break;if(k>=from)(map[k]=map[k]||[]).push(t)}});
+  tasks().forEach(t=>{if(t.done||!t.repeat||!t.due)return;let d=parseYmd(t.due),g=0;while(g++<400){d=stepDue(d,t.repeat,t.repDay);if(!d)break;const k=ymd(d);if(k>to||(t.repeatUntil&&k>t.repeatUntil))break;if(k>=from)(map[k]=map[k]||[]).push(t)}});
   return map;
 }
 function monthView(seg,all){
@@ -1417,7 +1436,7 @@ function renderG(box){
   box.querySelectorAll('#gHow').forEach(x=>x.onclick=()=>gGuide());
   box.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>settings(b.dataset.go));
 }
-const GCAL_GS="// 别拖了 → Google 日历（Google Apps Script）\n// 用法：script.google.com → 新项目 → 全部贴上 → 部署 → 新部署 → 类型选「网页应用」\n//       执行身份：我；谁可以访问：任何人 → 部署 → 授权 → 复制网页应用网址，贴回别拖了。\n// 这个程序只会动一个叫「别拖了」的日历，你其他日历完全不碰。\nconst SECRET = '__SECRET__';\nconst CAL_NAME = '别拖了';\n\nfunction doGet() {\n  return out_({ ok: true, app: 'bietuole-gcal', calendar: CAL_NAME, msg: '别拖了 Google 日历连接正常' });\n}\n\nfunction doPost(e) {\n  const lock = LockService.getScriptLock();\n  lock.waitLock(25000);\n  try {\n    const b = JSON.parse((e && e.postData && e.postData.contents) || '{}');\n    if (b.secret !== SECRET) return out_({ ok: false, error: 'secret' });\n    const P = PropertiesService.getScriptProperties();\n    if (b.wipe) {\n      const id = P.getProperty('cal');\n      if (id) { try { CalendarApp.getCalendarById(id).deleteCalendar(); } catch (err) {} }\n      P.deleteAllProperties();\n    }\n    const cal = cal_(P);\n    const res = { ok: true, done: [], errors: [] };\n    const t0 = Date.now();\n    for (const op of (b.ops || [])) {\n      if (Date.now() - t0 > 240000) break;          // 留时间给下一轮\n      try {\n        removeOld_(cal, P, op.id);\n        if (op.op === 'upsert') {\n          const ev = create_(cal, op);\n          P.setProperty('e:' + op.id, (op.rep ? 's|' : 'e|') + ev.getId());\n        }\n        res.done.push(op.id);\n      } catch (err) {\n        res.errors.push({ id: op.id, error: String(err && err.message || err) });\n      }\n    }\n    return out_(res);\n  } catch (err) {\n    return out_({ ok: false, error: String(err && err.message || err) });\n  } finally {\n    lock.releaseLock();\n  }\n}\n\nfunction cal_(P) {\n  const id = P.getProperty('cal');\n  if (id) { try { const c = CalendarApp.getCalendarById(id); if (c) return c; } catch (err) {} }\n  const c = CalendarApp.getCalendarsByName(CAL_NAME)[0] || CalendarApp.createCalendar(CAL_NAME, { color: CalendarApp.Color.BLUE, timeZone: 'Asia/Kuala_Lumpur' });\n  P.setProperty('cal', c.getId());\n  return c;\n}\n\nfunction removeOld_(cal, P, id) {\n  const v = P.getProperty('e:' + id);\n  if (!v) return;\n  const [kind, eid] = [v.slice(0, 1), v.slice(2)];\n  try {\n    if (kind === 's') { const s = cal.getEventSeriesById(eid); if (s) s.deleteEventSeries(); }\n    else { const ev = cal.getEventById(eid); if (ev) ev.deleteEvent(); }\n  } catch (err) {}\n  P.deleteProperty('e:' + id);\n}\n\nfunction create_(cal, op) {\n  const opts = { description: op.desc || '' };\n  const d = op.date.split('-').map(Number);\n  const day = new Date(d[0], d[1] - 1, d[2]);\n  let ev;\n  if (op.rep) {\n    const r = CalendarApp.newRecurrence();\n    if (op.rep === 'day') r.addDailyRule();\n    else if (op.rep === 'weekday') r.addWeeklyRule().onlyOnWeekdays([CalendarApp.Weekday.MONDAY, CalendarApp.Weekday.TUESDAY, CalendarApp.Weekday.WEDNESDAY, CalendarApp.Weekday.THURSDAY, CalendarApp.Weekday.FRIDAY]);\n    else if (op.rep === 'week') r.addWeeklyRule();\n    else if (op.rep === 'month') r.addMonthlyRule();\n    else r.addYearlyRule();\n    ev = op.start ? cal.createEventSeries(op.title, new Date(op.start), new Date(op.end), r, opts)\n                  : cal.createAllDayEventSeries(op.title, day, r, opts);\n  } else {\n    if (op.start) ev = cal.createEvent(op.title, new Date(op.start), new Date(op.end), opts);\n    else if (op.endDate) { const e2 = op.endDate.split('-').map(Number); ev = cal.createAllDayEvent(op.title, day, new Date(e2[0], e2[1] - 1, e2[2]), opts); }\n    else ev = cal.createAllDayEvent(op.title, day, opts);\n  }\n  if (op.color) { try { ev.setColor(String(op.color)); } catch (err) {} }\n  return ev;\n}\n\nfunction out_(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\n";
+const GCAL_GS="// 别拖了 → Google 日历（Google Apps Script）\n// 用法：script.google.com → 新项目 → 全部贴上 → 部署 → 新部署 → 类型选「网页应用」\n//       执行身份：我；谁可以访问：任何人 → 部署 → 授权 → 复制网页应用网址，贴回别拖了。\n// 这个程序只会动一个叫「别拖了」的日历，你其他日历完全不碰。\nconst SECRET = '__SECRET__';\nconst CAL_NAME = '别拖了';\n\nfunction doGet() {\n  return out_({ ok: true, app: 'bietuole-gcal', calendar: CAL_NAME, msg: '别拖了 Google 日历连接正常' });\n}\n\nfunction doPost(e) {\n  const lock = LockService.getScriptLock();\n  lock.waitLock(25000);\n  try {\n    const b = JSON.parse((e && e.postData && e.postData.contents) || '{}');\n    if (b.secret !== SECRET) return out_({ ok: false, error: 'secret' });\n    const P = PropertiesService.getScriptProperties();\n    if (b.wipe) {\n      const id = P.getProperty('cal');\n      if (id) { try { CalendarApp.getCalendarById(id).deleteCalendar(); } catch (err) {} }\n      P.deleteAllProperties();\n    }\n    const cal = cal_(P);\n    const res = { ok: true, done: [], errors: [] };\n    const t0 = Date.now();\n    for (const op of (b.ops || [])) {\n      if (Date.now() - t0 > 240000) break;          // 留时间给下一轮\n      try {\n        removeOld_(cal, P, op.id);\n        if (op.op === 'upsert') {\n          const ev = create_(cal, op);\n          P.setProperty('e:' + op.id, (op.rep ? 's|' : 'e|') + ev.getId());\n        }\n        res.done.push(op.id);\n      } catch (err) {\n        res.errors.push({ id: op.id, error: String(err && err.message || err) });\n      }\n    }\n    return out_(res);\n  } catch (err) {\n    return out_({ ok: false, error: String(err && err.message || err) });\n  } finally {\n    lock.releaseLock();\n  }\n}\n\nfunction cal_(P) {\n  const id = P.getProperty('cal');\n  if (id) { try { const c = CalendarApp.getCalendarById(id); if (c) return c; } catch (err) {} }\n  const c = CalendarApp.getCalendarsByName(CAL_NAME)[0] || CalendarApp.createCalendar(CAL_NAME, { color: CalendarApp.Color.BLUE, timeZone: 'Asia/Kuala_Lumpur' });\n  P.setProperty('cal', c.getId());\n  return c;\n}\n\nfunction removeOld_(cal, P, id) {\n  const v = P.getProperty('e:' + id);\n  if (!v) return;\n  const [kind, eid] = [v.slice(0, 1), v.slice(2)];\n  try {\n    if (kind === 's') { const s = cal.getEventSeriesById(eid); if (s) s.deleteEventSeries(); }\n    else { const ev = cal.getEventById(eid); if (ev) ev.deleteEvent(); }\n  } catch (err) {}\n  P.deleteProperty('e:' + id);\n}\n\nfunction create_(cal, op) {\n  const opts = { description: op.desc || '' };\n  const d = op.date.split('-').map(Number);\n  const day = new Date(d[0], d[1] - 1, d[2]);\n  let ev;\n  if (op.rep) {\n    const r = CalendarApp.newRecurrence();\n    let rule;\n    if (op.rep === 'day') rule = r.addDailyRule();\n    else if (op.rep === 'weekday') rule = r.addWeeklyRule().onlyOnWeekdays([CalendarApp.Weekday.MONDAY, CalendarApp.Weekday.TUESDAY, CalendarApp.Weekday.WEDNESDAY, CalendarApp.Weekday.THURSDAY, CalendarApp.Weekday.FRIDAY]);\n    else if (op.rep === 'week') rule = r.addWeeklyRule();\n    else if (op.rep === 'month') rule = r.addMonthlyRule();\n    else rule = r.addYearlyRule();\n    if (op.until) { const u = op.until.split('-').map(Number); rule.until(new Date(u[0], u[1] - 1, u[2], 23, 59)); }\n    ev = op.start ? cal.createEventSeries(op.title, new Date(op.start), new Date(op.end), r, opts)\n                  : cal.createAllDayEventSeries(op.title, day, r, opts);\n  } else {\n    if (op.start) ev = cal.createEvent(op.title, new Date(op.start), new Date(op.end), opts);\n    else if (op.endDate) { const e2 = op.endDate.split('-').map(Number); ev = cal.createAllDayEvent(op.title, day, new Date(e2[0], e2[1] - 1, e2[2]), opts); }\n    else ev = cal.createAllDayEvent(op.title, day, opts);\n  }\n  if (op.color) { try { ev.setColor(String(op.color)); } catch (err) {} }\n  return ev;\n}\n\nfunction out_(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\n";
 function gGuide(){
   let G=gCfg();
   if(!G.secret){const a=new Uint8Array(18);crypto.getRandomValues(a);G={...G,secret:Array.from(a,x=>x.toString(16).padStart(2,'0')).join('')};setN({gcal:G})}
